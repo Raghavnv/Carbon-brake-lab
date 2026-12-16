@@ -1,0 +1,1448 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Carbon Brake Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: pit-wall telemetry console. Controls rail on the left, live stage + disc close-ups + strip charts on the right.
+   Palette: blue-graphite night garage, heat ramp (incandescent orange) vs cooling air (cyan). Single dark theme by choice. */
+:root{
+  color-scheme: dark;
+  --bg:#0f1114; --panel:#16191d; --panel-2:#1d2126; --inset:#121418;
+  --line:#262a30; --line-2:#343a42;
+  --fg:#e8eaed; --muted:#9ba2ac; --faint:#666d77;
+  --heat:#ff6a1a; --heat-2:#ffb347; --cool:#3fb8e0; --cool-2:#8fd8f2;
+  --ok:#4fd18b; --warn:#f3c04f; --crit:#ff5a4f; --violet:#a98bff;
+  --font-display:"IBM Plex Sans Condensed","Arial Narrow","Segoe UI",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:6px;
+}
+[hidden]{display:none!important}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--font-body);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;letter-spacing:.01em}
+p{margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cool);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1500px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:inset 0 2px 0 var(--heat)}
+.top .wrap{display:flex;align-items:center;gap:20px;padding-block:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--fg)}
+.brand-mark{width:30px;height:30px}
+.brand b{font-family:var(--font-display);font-size:19px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-top:-3px}
+.nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.nav a{padding:7px 12px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:500;font-size:13px}
+.nav a:hover{color:var(--fg);background:var(--panel)}
+.nav a[aria-current="page"]{color:var(--fg);background:transparent;box-shadow:inset 0 -2px 0 var(--heat);border-radius:0}
+
+.view{padding-block:18px 40px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.eyebrow{font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+/* simulator grid */
+.sim-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+.controls{padding:16px;display:flex;flex-direction:column;gap:18px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 66px);max-height:calc(100vh - 84px);overflow:auto}
+.ctl-block{display:flex;flex-direction:column;gap:8px}
+.lbl{font-family:var(--font-display);font-weight:600;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding-bottom:6px;border-bottom:1px solid var(--line)}
+.sublbl{font-size:12px;color:var(--muted)}
+select{width:100%;background:var(--inset);border:1px solid var(--line-2);border-radius:4px;padding:8px 10px}
+.spec{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;background:var(--inset);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+.spec div{display:flex;flex-direction:column;min-width:0}
+.spec span{font-size:11px;color:var(--muted)}
+.spec b{font-family:var(--font-display);font-weight:600;font-size:16px;font-variant-numeric:tabular-nums}
+.spec p{grid-column:1/-1;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px;margin-top:2px}
+.scn-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.scn-btn{background:var(--inset);border:1px solid var(--line-2);border-radius:4px;padding:8px 9px;text-align:left;cursor:pointer;font-size:12.5px;font-weight:500;line-height:1.25}
+.scn-btn:hover{border-color:var(--faint)}
+.scn-btn[aria-pressed="true"]{border-color:var(--heat);background:color-mix(in srgb,var(--heat) 9%,var(--inset));box-shadow:inset 3px 0 0 var(--heat)}
+.hint{font-size:12px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slider{display:flex;flex-direction:column;gap:2px}
+.slider-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.slider-top label{font-size:12.5px;font-weight:500}
+.slider-top output{font-family:var(--font-mono);font-size:12.5px;color:var(--heat-2);font-variant-numeric:tabular-nums}
+.slider small{font-size:11.5px;color:var(--faint)}
+input[type=range]{width:100%;accent-color:var(--heat);margin:4px 0}
+
+/* stage */
+.stage-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.toolbar h1{font-size:24px;font-weight:600;margin-right:auto;letter-spacing:.01em}
+.toolbar h1 span{color:var(--muted);font-weight:500}
+.btn{display:inline-flex;align-items:center;gap:7px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:4px;padding:7px 12px;cursor:pointer;font-weight:500;font-size:13px}
+.btn:hover{border-color:var(--faint)}
+.btn.primary{background:var(--fg);border-color:var(--fg);color:#111317;font-weight:600}
+.btn svg{width:14px;height:14px}
+.toolbar select{width:auto;padding:6px 8px}
+.stage{position:relative;overflow:hidden;padding:0;border-radius:6px}
+#sceneCv{display:block;width:100%;height:300px}
+.scene3d{width:100%;height:500px;background:#0f1114}
+.scene3d canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud-br{bottom:10px;right:12px}
+.cams{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+.cams button{background:rgba(15,17,20,.8);border:1px solid var(--line-2);border-radius:3px;padding:5px 9px;font-size:12px;font-weight:500;cursor:pointer;backdrop-filter:blur(4px)}
+.cams button[aria-pressed="true"]{border-color:var(--fg);color:var(--fg);background:rgba(232,234,237,.14)}
+.load3d{top:50%;left:50%;transform:translate(-50%,-50%);font-family:var(--font-mono);font-size:12px;color:var(--muted);background:rgba(13,21,29,.8);padding:6px 10px;border-radius:6px}
+.modelbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.modelbar .hint{flex:1 1 260px;min-width:0}
+.hud{position:absolute;pointer-events:none}
+.hud-tl{top:12px;left:14px}
+.hud-tr{top:12px;right:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.hud-bl{bottom:10px;left:14px;font-family:var(--font-mono);font-size:11.5px;color:var(--muted)}
+.speed{font-family:var(--font-display);font-size:48px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.speed small{font-size:15px;color:var(--muted);margin-left:6px;font-weight:600}
+.hud-sub{display:flex;gap:10px;align-items:center;margin-top:6px;font-family:var(--font-mono);font-size:12.5px}
+.phase{padding:2px 8px;border-radius:3px;background:rgba(15,17,20,.8);border:1px solid var(--line-2);font-family:var(--font-mono);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.pedal{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);background:rgba(15,17,20,.78);padding:5px 9px;border-radius:3px}
+.pedal i{display:block;width:110px;height:5px;border-radius:1px;background:var(--line-2);overflow:hidden}
+.pedal i b{display:block;height:100%;width:0%}
+.pedal.brake b{background:var(--heat)}
+.pedal.throttle b{background:var(--ok)}
+
+.row2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:start}
+.discs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.disc-panel{padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.disc-panel[hidden]{display:none!important}
+.dp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:2px 7px;border-radius:2px}
+.tag.a{color:var(--heat);background:color-mix(in srgb,var(--heat) 14%,transparent)}
+.tag.b{color:var(--cool);background:color-mix(in srgb,var(--cool) 14%,transparent)}
+.dp-name{font-family:var(--font-display);font-weight:600;font-size:15px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.chip{font-family:var(--font-mono);font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:2px;border:1px solid}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.chip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.chip.crit{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 55%,transparent);background:color-mix(in srgb,var(--crit) 12%,transparent)}
+.chip.cool{color:var(--cool);border-color:color-mix(in srgb,var(--cool) 45%,transparent)}
+.chip.heat{color:var(--heat-2);border-color:color-mix(in srgb,var(--heat) 45%,transparent)}
+.chip.violet{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 45%,transparent)}
+.dp-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center}
+.disc-cv{width:100%;max-width:210px;aspect-ratio:1;display:block}
+.readouts{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:4px 10px;font-size:12.5px;width:100%;margin:0}
+.readouts dt{color:var(--muted)}
+.readouts dd{margin:0;text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-weight:600}
+.tbar{position:relative;padding-top:4px}
+.tbar-track{height:8px;border-radius:4px}
+.tbar-mark{position:absolute;top:0;width:2px;height:16px;background:var(--fg);border-radius:1px;transform:translateX(-1px);box-shadow:0 0 0 2px var(--panel)}
+.tbar-mark.core{background:var(--muted);height:12px;top:2px}
+.tbar-scale{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--faint);margin-top:4px}
+.discs-head{display:flex;align-items:center;gap:10px;grid-column:1/-1;flex-wrap:wrap}
+.discs-head .eyebrow{margin-right:auto}
+
+.now{padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+#nowText{font-size:14px;line-height:1.55;max-width:62ch;min-height:6.2em}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stat{background:var(--inset);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--muted)}
+.stat b{font-family:var(--font-display);font-weight:600;font-size:19px;font-variant-numeric:tabular-nums}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto}
+.log li{display:grid;grid-template-columns:52px 1fr;gap:8px;font-size:12.5px;line-height:1.45;padding:6px 8px;border-radius:2px;background:var(--inset);border-left:3px solid var(--line-2)}
+.log li time{font-family:var(--font-mono);color:var(--faint);font-size:11px;padding-top:1px}
+.log li.heat{border-left-color:var(--heat)}
+.log li.crit{border-left-color:var(--crit)}
+.log li.cool{border-left-color:var(--cool)}
+.log li.violet{border-left-color:var(--violet)}
+.log li.ok{border-left-color:var(--ok)}
+.log-empty{font-size:12.5px;color:var(--faint)}
+
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.chart{padding:12px 12px 8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.chart-head h3{font-size:15px;font-weight:600;letter-spacing:.02em}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.legend i.dash{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px)!important}
+.chart canvas{width:100%;height:170px;display:block}
+
+/* pages */
+.page{display:flex;flex-direction:column;gap:22px}
+.page-head{display:flex;flex-direction:column;gap:8px;max-width:820px}
+.page-head h1{font-size:clamp(26px,3.4vw,38px);font-weight:700;line-height:1.1}
+.lede{font-size:16px;color:var(--muted);max-width:68ch}
+.sec{font-size:20px;font-weight:600;margin-top:8px}
+.learn-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:start}
+.pad{padding:18px}
+.pad h2{font-size:18px;margin-bottom:10px}
+.energy-out{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.formula{font-family:var(--font-mono);background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13px;color:var(--heat-2);overflow-x:auto}
+.anatomy svg{width:100%;height:auto;display:block}
+.steps{list-style:none;counter-reset:s;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:10px;font-size:13.5px}
+.steps li::before{content:counter(s);font-family:var(--font-display);font-weight:700;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--panel-2);color:var(--heat-2);border:1px solid var(--line-2)}
+.steps b{color:var(--fg)}
+.concepts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.concept{padding:16px;display:flex;flex-direction:column;gap:8px;border-top:2px solid var(--line-2)}
+.concept:hover{border-top-color:var(--heat)}
+.concept h3{font-size:16px}
+.concept .key{font-family:var(--font-mono);font-size:12px;color:var(--heat-2)}
+.concept p{font-size:13.5px;color:var(--muted)}
+.concept .btn{align-self:flex-start;margin-top:auto}
+.mats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.mat-card{padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mat-card canvas{width:100%;height:auto;aspect-ratio:16/9;border-radius:6px;display:block}
+.mat-card .cap{font-size:11px;color:var(--faint)}
+.mat-card h3{font-size:17px}
+.mat-card p{font-size:13.5px;color:var(--muted)}
+.pros{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12.5px}
+.pros h4{margin:0 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-family:var(--font-mono)}
+.pros ul{margin:0;padding-left:16px;color:var(--muted)}
+.pros .good h4{color:var(--ok)}.pros .bad h4{color:var(--crit)}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--font-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td .bar{height:6px;border-radius:3px;margin-top:5px;min-width:2px}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.process{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;counter-reset:p}
+.process li{counter-increment:p;background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.process li::before{content:"Step " counter(p);font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.process b{color:var(--fg);font-size:14px}
+.process .t{font-family:var(--font-mono);color:var(--heat-2);font-size:12px}
+.note{padding:14px 16px;border-left:3px solid var(--cool);font-size:13.5px;color:var(--muted)}
+.note b{color:var(--fg)}
+.eq{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.eq div{background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.eq span{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.eq code{font-family:var(--font-mono);font-size:12.5px;color:var(--heat-2);white-space:pre-wrap}
+footer{border-top:1px solid var(--line);color:var(--faint);font-size:12px}
+footer .wrap{padding-block:16px}
+
+@media (max-width:1240px){.row2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:980px){
+  .sim-grid{grid-template-columns:minmax(0,1fr)}
+  .controls{position:static;max-height:none}
+  .learn-grid,.mats{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:720px){
+  .discs,.charts{grid-template-columns:minmax(0,1fr)}
+  #sceneCv{height:230px}
+  .scene3d{height:320px}
+  .hud-bl{display:none}
+  .speed{font-size:34px}
+  .pedal i{width:70px}
+}
+@media (max-width:420px){.readouts{grid-template-columns:minmax(0,1fr) auto}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#simulator" aria-label="Carbon Brake Lab home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="#ff7a1f" stroke-width="5"/><circle cx="16" cy="16" r="6" fill="#91a3b4"/><path d="M9 4.8 A13 13 0 0 1 23 4.8" stroke="#e3b51c" stroke-width="5" fill="none" stroke-linecap="round"/></svg>
+      <span><b>Carbon Brake Lab</b><small>Live brake thermal twin</small></span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#simulator">Simulator</a>
+      <a href="#learn">How brakes work</a>
+      <a href="#materials">Materials</a>
+      <a href="#course">Syllabus &amp; model</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- ============ SIMULATOR ============ -->
+<section id="view-simulator" class="view">
+ <div class="wrap sim-grid">
+  <aside class="panel controls" aria-label="Simulation controls">
+    <div class="ctl-block">
+      <label class="lbl" for="car">Car</label>
+      <select id="car"></select>
+      <div id="carSpec" class="spec"></div>
+    </div>
+    <div class="ctl-block">
+      <span class="lbl">Driving scenario</span>
+      <div class="scn-grid" id="scnGrid"></div>
+      <p class="hint" id="scnDesc"></p>
+    </div>
+    <div class="ctl-block">
+      <span class="lbl">Brake discs</span>
+      <div class="two">
+        <div><label class="sublbl" for="matA">Main disc</label><select id="matA"></select></div>
+        <div><label class="sublbl" for="matB">Compare with</label><select id="matB"></select></div>
+      </div>
+      <div id="sl-geo"></div>
+    </div>
+    <div class="ctl-block">
+      <span class="lbl">Driving &amp; conditions</span>
+      <div id="sl-drive"></div>
+    </div>
+  </aside>
+
+  <div class="stage-col">
+    <div class="toolbar">
+      <h1 id="stageTitle">Ferrari SF90 Stradale <span>· Race lap</span></h1>
+      <button class="btn primary" id="play" type="button"></button>
+      <button class="btn" id="reset" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Restart</button>
+      <label class="sublbl" for="tscale">Time</label>
+      <select id="tscale"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="0.25">¼× slow-mo</option></select>
+    </div>
+
+    <div class="panel stage">
+      <div id="scene3d" class="scene3d" hidden aria-label="3D view of the car on a race track. Drag to orbit in free camera mode."></div>
+      <canvas id="sceneCv" aria-label="Side view of the selected car driving, with brake discs glowing as they heat up"></canvas>
+      <div class="hud hud-tl">
+        <div class="speed"><span id="hudSpeed">0</span><small>km/h</small></div>
+        <div class="hud-sub"><span class="phase" id="hudPhase">Ready</span><span id="hudG">0.00 g</span></div>
+      </div>
+      <div class="hud hud-tr">
+        <div class="pedal brake">BRAKE<i><b id="hudBrake"></b></i></div>
+        <div class="pedal throttle">THROTTLE<i><b id="hudThr"></b></i></div>
+      </div>
+      <div class="hud hud-bl" id="hudClock">t = 0.0 s</div>
+      <div class="hud hud-br cams" role="group" aria-label="Camera">
+        <button type="button" data-cam="chase" aria-pressed="true">Chase</button><button type="button" data-cam="side" aria-pressed="false">Side</button><button type="button" data-cam="low" aria-pressed="false">Low</button><button type="button" data-cam="brake" aria-pressed="false">Brake cam</button><button type="button" data-cam="orbit" aria-pressed="false">Free orbit</button>
+      </div>
+      <div class="hud load3d" id="load3d">Loading 3D engine…</div>
+    </div>
+
+    <div class="modelbar">
+      <label class="btn" for="modelFile"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 11v2.5h11V11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Load 3D car model (.glb)</label>
+      <input type="file" id="modelFile" accept=".glb,model/gltf-binary" hidden>
+      <button class="btn" id="modelTurn" type="button" hidden>Turn model 90°</button>
+      <button class="btn" id="modelClear" type="button" hidden>Use built-in body</button>
+      <p class="hint" id="modelNote">Showing a built-in body for this car class.</p>
+    </div>
+
+    <div class="row2">
+      <div class="discs">
+        <div class="discs-head">
+          <span class="eyebrow">Front disc close-up · same braking for both</span>
+          <button class="btn" id="thermal" type="button" aria-pressed="false">Thermal camera: off</button>
+        </div>
+        <div class="panel disc-panel" id="dpA"></div>
+        <div class="panel disc-panel" id="dpB"></div>
+      </div>
+      <div class="panel now">
+        <span class="eyebrow">What's happening right now</span>
+        <p id="nowText"></p>
+        <div class="stats">
+          <div class="stat"><span>Last stop</span><b id="stLast">–</b></div>
+          <div class="stat"><span>Peak deceleration</span><b id="stPeakG">–</b></div>
+          <div class="stat"><span>Peak disc temp (main)</span><b id="stPeakT">–</b></div>
+          <div class="stat"><span>Energy into one disc</span><b id="stEnergy">–</b></div>
+        </div>
+        <span class="eyebrow">Event log</span>
+        <ul class="log" id="log"><li class="log-empty">Events like glowing, fade and cold bite will appear here.</li></ul>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="panel chart"><div class="chart-head"><h3>Speed &amp; pedals</h3><div class="legend" id="lg-speed"></div></div><canvas id="ch-speed"></canvas></div>
+      <div class="panel chart"><div class="chart-head"><h3>Disc temperature</h3><div class="legend" id="lg-temp"></div></div><canvas id="ch-temp"></canvas></div>
+      <div class="panel chart"><div class="chart-head"><h3>Heat in vs heat out (one front disc)</h3><div class="legend" id="lg-power"></div></div><canvas id="ch-power"></canvas></div>
+      <div class="panel chart"><div class="chart-head"><h3>Friction &amp; deceleration</h3><div class="legend" id="lg-mu"></div></div><canvas id="ch-mu"></canvas></div>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- ============ LEARN ============ -->
+<section id="view-learn" class="view" hidden>
+ <div class="wrap page">
+  <header class="page-head">
+    <span class="eyebrow">Start here</span>
+    <h1>How a brake turns speed into heat</h1>
+    <p class="lede">A brake slows a car by squeezing a spinning disc. Friction turns the car's movement energy into heat inside that disc. Fade, glowing discs, cracking and wear all follow from where that heat goes.</p>
+  </header>
+
+  <div class="learn-grid">
+    <div class="panel pad">
+      <h2>How much energy is in one stop?</h2>
+      <div class="two">
+        <div><label class="sublbl" for="keCar">Vehicle</label>
+          <select id="keCar">
+            <option value="1250">Family hatchback · 1,250 kg</option>
+            <option value="1720" selected>Hybrid supercar · 1,720 kg</option>
+            <option value="1330">GT3 race car · 1,330 kg</option>
+            <option value="800">F1 car · 800 kg</option>
+          </select></div>
+        <div class="slider"><div class="slider-top"><label for="keV">Speed</label><output id="keVo" for="keV">200 km/h</output></div>
+          <input type="range" id="keV" min="20" max="350" step="5" value="200"></div>
+      </div>
+      <div class="energy-out">
+        <div class="stat"><span>Movement energy</span><b id="keE">–</b></div>
+        <div class="stat"><span>Kettles of water it could boil (1 L)</span><b id="keK">–</b></div>
+        <div class="stat"><span>Heat into each front disc</span><b id="keD">–</b></div>
+        <div class="stat"><span>Same as a 60 W bulb running for</span><b id="keB">–</b></div>
+        <div class="stat"><span>Iron disc (≈11 kg) would warm by</span><b id="keTi">–</b></div>
+        <div class="stat"><span>Carbon ceramic disc (≈4.5 kg) would warm by</span><b id="keTc">–</b></div>
+      </div>
+      <div class="formula">E = ½ × m × v²   ·   double the speed → four times the heat</div>
+      <p class="hint" style="margin-top:10px">Front brakes take about two thirds of the work because weight shifts forward when you brake. The lighter carbon ceramic disc heats up more for the same energy, which is why it must tolerate much higher temperatures.</p>
+    </div>
+
+    <div class="panel pad anatomy">
+      <h2>Anatomy of a brake corner</h2>
+      <svg viewBox="0 0 600 360" role="img" aria-label="Cross-section of a ventilated disc brake with caliper, pistons, pads, cooling vanes and airflow">
+        <defs>
+          <linearGradient id="gDisc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a2a"/><stop offset=".45" stop-color="#8a3a1a"/><stop offset="1" stop-color="#3a3f46"/></linearGradient>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#46c2ea"/></marker>
+        </defs>
+        <line x1="40" y1="330" x2="560" y2="330" stroke="#5d6f81" stroke-dasharray="6 6"/>
+        <text x="44" y="322" fill="#5d6f81" font-size="12" font-family="IBM Plex Mono, monospace">wheel centre line (axle)</text>
+        <!-- hat / bell -->
+        <path d="M282 220 L282 236 L214 236 L214 310 L198 310 L198 220 Z" fill="#7b848e"/>
+        <!-- disc plates -->
+        <rect x="282" y="60" width="16" height="176" fill="url(#gDisc)"/>
+        <rect x="318" y="60" width="16" height="176" fill="url(#gDisc)"/>
+        <g fill="#5b4038"><rect x="298" y="70" width="20" height="10"/><rect x="298" y="110" width="20" height="10"/><rect x="298" y="150" width="20" height="10"/><rect x="298" y="190" width="20" height="10"/><rect x="298" y="226" width="20" height="10"/></g>
+        <!-- pads + backing -->
+        <rect x="266" y="78" width="16" height="74" fill="#c9b79a"/><rect x="258" y="74" width="8" height="82" fill="#9aa3ab"/>
+        <rect x="334" y="78" width="16" height="74" fill="#c9b79a"/><rect x="350" y="74" width="8" height="82" fill="#9aa3ab"/>
+        <!-- caliper -->
+        <path d="M226 30 H390 V170 H366 V52 H250 V170 H226 Z" fill="#e3b51c"/>
+        <rect x="250" y="92" width="8" height="46" fill="#f3dc8a"/><rect x="358" y="92" width="8" height="46" fill="#f3dc8a"/>
+        <!-- fluid line -->
+        <path d="M226 115 H120 V58" fill="none" stroke="#a98bff" stroke-width="4"/>
+        <!-- airflow -->
+        <path d="M308 300 V95" stroke="#46c2ea" stroke-width="3" fill="none" marker-end="url(#arr)"/>
+        <path d="M308 300 C308 270 308 250 308 245" stroke="#46c2ea" stroke-width="3" fill="none" stroke-dasharray="4 5"/>
+        <!-- heat waves -->
+        <g fill="none" stroke="#ff7a1f" stroke-width="2" opacity=".9"><path d="M410 90 q8 -8 16 0 t16 0 t16 0"/><path d="M410 110 q8 -8 16 0 t16 0 t16 0"/><path d="M410 130 q8 -8 16 0 t16 0 t16 0"/></g>
+        <!-- labels -->
+        <g font-family="IBM Plex Sans, sans-serif" font-size="13" fill="#e6edf3">
+          <text x="404" y="44">Caliper</text><line x1="400" y1="40" x2="390" y2="40" stroke="#91a3b4"/>
+          <text x="66" y="50">Brake fluid</text><text x="66" y="66" fill="#91a3b4" font-size="11.5">from master cylinder</text>
+          <text x="404" y="182">Disc (rotor) faces</text><line x1="400" y1="178" x2="334" y2="190" stroke="#91a3b4"/>
+          <text x="404" y="226">Cooling vanes</text><line x1="400" y1="222" x2="318" y2="196" stroke="#91a3b4"/>
+          <text x="96" y="160">Brake pads</text><line x1="168" y1="156" x2="266" y2="130" stroke="#91a3b4"/>
+          <text x="128" y="110" fill="#91a3b4" font-size="11.5" transform="translate(0,88)">Piston</text><line x1="170" y1="194" x2="252" y2="132" stroke="#91a3b4"/>
+          <text x="96" y="262">Hat / bell</text><line x1="160" y1="258" x2="198" y2="262" stroke="#91a3b4"/>
+          <text x="318" y="318" fill="#46c2ea">Air pumped out through the vanes</text>
+          <text x="404" y="70" fill="#ff9a40">Heat radiates away</text>
+        </g>
+      </svg>
+      <ol class="steps">
+        <li><span><b>Pedal.</b> Your foot pushes a piston in the master cylinder.</span></li>
+        <li><span><b>Hydraulics.</b> Brake fluid cannot be squashed, so the pressure reaches every wheel almost instantly.</span></li>
+        <li><span><b>Caliper.</b> Pistons in the caliper press the pads onto both faces of the disc.</span></li>
+        <li><span><b>Friction.</b> The pads rub the spinning disc. The wheel slows, and its energy becomes heat in the disc and pads.</span></li>
+        <li><span><b>Cooling.</b> The spinning vanes pump air through the disc and the hot faces radiate heat. Temperature only falls when heat out beats heat in.</span></li>
+      </ol>
+    </div>
+  </div>
+
+  <h2 class="sec">Key ideas, each with a live demo</h2>
+  <div class="concepts">
+    <article class="panel concept"><span class="key">friction ↓ when too hot</span><h3>Brake fade</h3><p>Every disc and pad pair has a temperature window. Past it, friction drops and the same pedal force stops the car more slowly. Cast iron starts fading around 550 °C. Carbon ceramic holds steady close to 1,000 °C.</p><button class="btn" type="button" data-car="sf90" data-scn="fade" data-mat="iron" data-cmp="ccm">Run a fade test on iron</button></article>
+    <article class="panel concept"><span class="key">friction ↓ when too cold</span><h3>Cold bite</h3><p>Carbon materials grip less when cold. Carbon ceramic needs roughly 150 °C. The carbon-carbon used in F1 barely works below 400 °C, which is why drivers weave and brake hard on the formation lap.</p><button class="btn" type="button" data-car="sf90" data-scn="cold" data-mat="ccm" data-cmp="iron">Try a cold morning</button></article>
+    <article class="panel concept"><span class="key">≈525 °C · Draper point</span><h3>Why discs glow</h3><p>Anything hot enough gives off visible light. Discs start glowing dull red near 525 °C, turn orange near 900 °C and look yellow-white beyond 1,100 °C. F1 discs glow on almost every braking zone.</p><button class="btn" type="button" data-car="f1-2026" data-scn="lap" data-mat="cc" data-cmp="ccm">Watch an F1 lap</button></article>
+    <article class="panel concept"><span class="key">heat in = heat out</span><h3>Thermal balance</h3><p>Temperature rises only while heat goes in faster than it leaves. Heat leaves by airflow (convection), by glowing (radiation) and by soaking into the hub. Faster driving means more cooling air.</p><button class="btn" type="button" data-car="revuelto" data-scn="mountain" data-mat="ccm" data-cmp="iron">Go down a mountain</button></article>
+    <article class="panel concept"><span class="key">σ = E·α·ΔT</span><h3>Thermal stress and shock</h3><p>The face heats faster than the core, expands more and pulls against it. Carbon ceramic expands about four times less than iron, so it cracks far less from sudden heating.</p><button class="btn" type="button" data-car="gt3rs" data-scn="fade" data-mat="ccm" data-cmp="iron">Compare thermal stress</button></article>
+    <article class="panel concept"><span class="key">C + O₂ → CO₂</span><h3>Oxidation wear</h3><p>Above about 450 °C, oxygen slowly burns away the carbon fibres. Carbon ceramic discs mostly wear out this way, by losing mass, rather than being ground down like iron.</p><button class="btn" type="button" data-car="750s" data-scn="lap" data-mat="ccm" data-cmp="cc">See oxidation build up</button></article>
+    <article class="panel concept"><span class="key">more downforce = more grip</span><h3>Downforce and braking</h3><p>Wings push the tyres into the road. More grip lets the brakes work harder at high speed. An F1 car can brake at more than 5 g from top speed, which a road car cannot.</p><button class="btn" type="button" data-car="f1-2004" data-scn="stop" data-mat="cc" data-cmp="ccm">Brake an F1 car from 300</button></article>
+    <article class="panel concept"><span class="key">lighter wheels, better grip</span><h3>Unsprung mass</h3><p>Discs are part of the weight the springs do not carry. Lighter discs let the tyre follow bumps and make steering sharper. Carbon ceramic saves several kilograms per corner compared with iron.</p><button class="btn" type="button" data-car="revuelto" data-scn="stop" data-mat="ccm" data-cmp="iron">Compare disc masses</button></article>
+  </div>
+ </div>
+</section>
+
+<!-- ============ MATERIALS ============ -->
+<section id="view-materials" class="view" hidden>
+ <div class="wrap page">
+  <header class="page-head">
+    <span class="eyebrow">Material science</span>
+    <h1>Three disc materials, three behaviours</h1>
+    <p class="lede">Iron, carbon ceramic and carbon-carbon handle heat in very different ways. Their microstructure explains why.</p>
+  </header>
+  <div class="mats">
+    <article class="panel mat-card">
+      <canvas id="ms-iron" width="640" height="360"></canvas><span class="cap">Illustration of grey cast iron microstructure: graphite flakes in a pearlite matrix (not a real micrograph).</span>
+      <h3>Grey cast iron</h3>
+      <p>Iron with about 3–3.5% carbon. On cooling, the extra carbon forms graphite flakes, which conduct heat well and damp vibration. Cheap, predictable, and still standard on most cars.</p>
+      <div class="pros"><div class="good"><h4>Strengths</h4><ul><li>Low cost</li><li>Good grip when cold</li><li>Conducts heat well</li></ul></div><div class="bad"><h4>Weaknesses</h4><ul><li>Heavy</li><li>Fades past ≈550 °C</li><li>Rusts; cracks from heat cycles</li></ul></div></div>
+    </article>
+    <article class="panel mat-card">
+      <canvas id="ms-ccm" width="640" height="360"></canvas><span class="cap">Illustration of C/SiC: carbon fibre bundles in a silicon carbide matrix with some free silicon (not a real micrograph).</span>
+      <h3>Carbon ceramic (C/SiC)</h3>
+      <p>Short carbon fibres locked in a hard silicon carbide matrix. The fibres stop cracks from running through the brittle ceramic. Used on supercars and high-end performance cars.</p>
+      <div class="pros"><div class="good"><h4>Strengths</h4><ul><li>About half the mass of iron</li><li>Stable friction to ≈1,000 °C</li><li>Very long road life; no rust</li></ul></div><div class="bad"><h4>Weaknesses</h4><ul><li>Very expensive</li><li>Less bite when cold</li><li>Wears by oxidation on track</li></ul></div></div>
+    </article>
+    <article class="panel mat-card">
+      <canvas id="ms-cc" width="640" height="360"></canvas><span class="cap">Illustration of carbon-carbon: layered carbon fibres in a carbon matrix with small pores (not a real micrograph).</span>
+      <h3>Carbon-carbon (C/C)</h3>
+      <p>Carbon fibres in a carbon matrix, built up over weeks of high-temperature processing. Used in F1, top prototypes and aircraft brakes. Extremely light and happiest when very hot.</p>
+      <div class="pros"><div class="good"><h4>Strengths</h4><ul><li>Lightest option</li><li>Highest friction when hot</li><li>Works beyond 1,000 °C</li></ul></div><div class="bad"><h4>Weaknesses</h4><ul><li>Almost no grip when cold</li><li>Oxidises fast when hot</li><li>Short life; huge cost</li></ul></div></div>
+    </article>
+  </div>
+
+  <h2 class="sec">Property comparison</h2>
+  <div class="panel table-wrap">
+    <table id="propTable"><thead><tr><th>Property</th><th>Why it matters for brakes</th><th>Grey cast iron</th><th>Carbon ceramic</th><th>Carbon-carbon</th></tr></thead><tbody></tbody></table>
+  </div>
+  <p class="hint">Values are typical figures used in this model. Real products vary with fibre layout, temperature and manufacturer.</p>
+
+  <h2 class="sec">How a carbon ceramic disc is made</h2>
+  <ol class="process">
+    <li><b>Preform</b><span class="t">room temperature</span>Short carbon fibres are mixed with resin and pressed in a mould shaped like the disc, including the vent channels.</li>
+    <li><b>Curing</b><span class="t">≈150–200 °C</span>The resin hardens, giving a solid carbon-fibre reinforced plastic part.</li>
+    <li><b>Pyrolysis</b><span class="t">≈900–1,100 °C, no oxygen</span>Heating without air turns the resin into carbon. The part becomes porous carbon-carbon.</li>
+    <li><b>Machining</b><span class="t">room temperature</span>The porous body is still soft enough to machine to near final shape and drill holes.</li>
+    <li><b>Siliconisation</b><span class="t">above 1,414 °C, vacuum</span>Molten silicon soaks into the pores and reacts with carbon: Si + C → SiC. This forms the hard ceramic matrix.</li>
+    <li><b>Finishing</b><span class="t">grinding + coating</span>Faces are ground flat, a friction layer may be added, and an anti-oxidation coating protects the carbon.</li>
+  </ol>
+  <p class="panel note"><b>Why do GT3 race cars still use iron?</b> Endurance races run for hours or days. Iron discs are cheap to replace at a pit stop, behave predictably as they wear, and racing rules in many GT classes keep costs down by specifying steel or iron discs.</p>
+ </div>
+</section>
+
+<!-- ============ COURSE ============ -->
+<section id="view-course" class="view" hidden>
+ <div class="wrap page">
+  <header class="page-head">
+    <span class="eyebrow">ME232TB · Material Science for Engineers</span>
+    <h1>Where the syllabus shows up in the simulator</h1>
+    <p class="lede">Each unit connects to something you can see change live. Use this table for your report and viva.</p>
+  </header>
+  <div class="panel table-wrap">
+    <table>
+      <thead><tr><th>Unit</th><th>Syllabus topics</th><th>Where to see it in Carbon Brake Lab</th></tr></thead>
+      <tbody>
+        <tr><td class="num">I</td><td>Stress–strain, ductile vs brittle fracture, hardness, fatigue, S–N curve, creep</td><td>Thermal stress readout (σ = E·α·ΔT). Fatigue life counter uses an S–N (Basquin) curve with Miner's rule on each heating cycle. Brittle ceramic vs ductile iron explained on the Materials page.</td></tr>
+        <tr><td class="num">II</td><td>Crystal defects, strengthening mechanisms, solid solutions</td><td>Carbon fibres reinforcing a brittle SiC matrix (composite and dispersion strengthening). Graphite flakes in grey iron act as internal notches, which lowers its strength.</td></tr>
+        <tr><td class="num">III</td><td>Phase diagrams, Fe–C diagram, invariant reactions, solidification</td><td>Grey cast iron sits near the eutectic (≈4.3% C, 1,147 °C). The event log warns when iron passes the 727 °C eutectoid line, where hot spots can turn into martensite. Molten silicon solidifies and reacts to SiC during manufacture.</td></tr>
+        <tr><td class="num">IV</td><td>Annealing, hardening, TTT/CCT, surface treatment, heat-treatment defects</td><td>Rapid heating and cooling of disc faces is a repeated, unwanted heat treatment. Pyrolysis and siliconisation of carbon ceramic discs are controlled high-temperature processes.</td></tr>
+        <tr><td class="num">V</td><td>Oxidation, diffusion, annealing, rapid thermal processing</td><td>Oxidation mass-loss model (Arrhenius rate). Silicon infiltration is diffusion and reaction driven. Brake temperature spikes resemble rapid thermal processing cycles.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="panel table-wrap">
+    <table>
+      <thead><tr><th>Course outcome</th><th>How the project meets it</th></tr></thead>
+      <tbody>
+        <tr><td>CO1 · mechanical properties and deformation</td><td>Live thermal stress, fatigue damage and brittle vs ductile comparison.</td></tr>
+        <tr><td>CO2 · strengthening and solidification</td><td>Fibre-reinforced ceramic matrix; manufacturing route with silicon infiltration.</td></tr>
+        <tr><td>CO3 · heat treatment effects on microstructure</td><td>Eutectoid warning for iron; heat-cycling effects; pyrolysis in manufacture.</td></tr>
+        <tr><td>CO4 · thermal processing</td><td>Oxidation and diffusion; high-temperature processing of the composite.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="sec">Equations used in the model</h2>
+  <div class="eq">
+    <div><span>Kinetic energy</span><code>E = ½ m v²</code></div>
+    <div><span>Tyre grip limit (with downforce)</span><code>a_max = μ_tyre (g + ½ρ·ClA·v² / m)</code></div>
+    <div><span>Braking power into one front disc</span><code>P_disc = F_brake · v · bias / 2 · 0.92</code></div>
+    <div><span>Two-node disc temperature (surface s, core c)</span><code>m_s c_p dT_s/dt = P_disc − G(T_s−T_c) − hA(T_s−T_a) − εσA(T_s⁴−T_a⁴)
+m_c c_p dT_c/dt = G(T_s−T_c) − h·A_vent(T_c−T_a)</code></div>
+    <div><span>Convection with speed and airflow</span><code>h = (12 + 7.5 · v^0.8) × airflow</code></div>
+    <div><span>Friction falls off outside the working window</span><code>F_brake = pedal × a_max × m × μ(T)/μ_ref</code></div>
+    <div><span>Thermal stress (restrained surface)</span><code>σ = ½ · E · α · (T_s − T_c) / (1 − ν)</code></div>
+    <div><span>Thermal fatigue (illustrative S–N + Miner)</span><code>N_f = 50 · (σ_uts / σ)^12   ·   D = Σ 1/N_f</code></div>
+    <div><span>Oxidation mass loss (Arrhenius)</span><code>dm/dt = A · exp(−E_a / R T),  E_a = 110 kJ/mol</code></div>
+  </div>
+  <p class="panel note"><b>Model limits.</b> This is a simplified engineering model for teaching. Rear brakes, pads, brake fluid and regenerative braking are not simulated, and property values are typical rather than exact. Car figures are approximate public values.</p>
+ </div>
+</section>
+</main>
+
+<footer><div class="wrap">Carbon Brake Lab · educational brake thermal model · car data approximate · no manufacturer affiliation</div></footer>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const G = 9.81, SIG = 5.670e-8, RGAS = 8.314, EA = 110e3;
+const css = getComputedStyle(document.documentElement);
+const cv = n => css.getPropertyValue(n).trim();
+const COL = { fg:cv('--fg'), muted:cv('--muted'), faint:cv('--faint'), line:cv('--line'), line2:cv('--line-2'),
+  heat:cv('--heat'), heat2:cv('--heat-2'), cool:cv('--cool'), cool2:cv('--cool-2'), ok:cv('--ok'), warn:cv('--warn'), crit:cv('--crit'), violet:cv('--violet') };
+const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+const lerp = (a,b,t) => a + (b-a)*t;
+const hex2rgb = h => { h = h.replace('#',''); if (h.length===3) h = h.split('').map(c=>c+c).join(''); const n = parseInt(h,16); return [n>>16&255, n>>8&255, n&255]; };
+const rgb = (a, al) => al==null ? `rgb(${a.map(Math.round).join(',')})` : `rgba(${a.map(Math.round).join(',')},${al})`;
+function ramp(stops, x){
+  if (x <= stops[0][0]) return hex2rgb(stops[0][1]);
+  for (let i=1;i<stops.length;i++){
+    if (x <= stops[i][0]){ const t=(x-stops[i-1][0])/(stops[i][0]-stops[i-1][0]); const A=hex2rgb(stops[i-1][1]), B=hex2rgb(stops[i][1]); return A.map((v,j)=>lerp(v,B[j],t)); }
+  }
+  return hex2rgb(stops[stops.length-1][1]);
+}
+const GLOW = [[480,'#2a0603'],[600,'#6e1005'],[700,'#a31f06'],[800,'#d2400b'],[900,'#f06a12'],[1000,'#ff9a2e'],[1100,'#ffc86a'],[1250,'#ffeab0']];
+const IRONBOW = [[0,'#05031a'],[150,'#2a0a6b'],[300,'#7a0f8f'],[450,'#c42a5a'],[600,'#ef5b1e'],[800,'#f99a1c'],[1000,'#fde25a'],[1200,'#ffffff']];
+function tempRGB(T, base, thermal){
+  if (thermal) return ramp(IRONBOW, T);
+  const b = hex2rgb(base);
+  if (T < 480) return b;
+  const g = ramp(GLOW, T), w = clamp((T-480)/170, 0, 1);
+  return b.map((v,i)=>lerp(v,g[i],w));
+}
+const glowAmt = T => clamp((T-520)/550, 0, 1);
+const fmt = (x,d=0) => Number(x).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+/* ---------------- materials ---------------- */
+const MATS = {
+  iron:{ name:'Grey cast iron', short:'Cast iron', rho:7200, cp:520, k:50, eps:0.55, E:110e9, alpha:11e-6, nu:0.26, uts:250e6,
+    tMax:700, optLo:0, optHi:500, oxOn:null, oxA:0, muRef:0.42, base:'#6b7178', caliper:'#b8322c', pattern:'iron',
+    mu:[[-20,0.39],[100,0.41],[300,0.42],[450,0.41],[550,0.36],[650,0.29],[750,0.23],[1000,0.17],[1400,0.13]] },
+  ccm:{ name:'Carbon ceramic (C/SiC)', short:'Carbon ceramic', rho:2450, cp:900, k:35, eps:0.85, E:35e9, alpha:2.8e-6, nu:0.2, uts:120e6,
+    tMax:1000, optLo:150, optHi:900, oxOn:450, oxA:3.4, muRef:0.43, base:'#34373c', caliper:'#e3b51c', pattern:'ccm',
+    mu:[[-20,0.31],[20,0.33],[100,0.37],[200,0.42],[700,0.43],[900,0.42],[1050,0.37],[1200,0.31],[1500,0.25]] },
+  cc:{ name:'Carbon-carbon (C/C)', short:'Carbon-carbon', rho:1800, cp:1100, k:60, eps:0.9, E:15e9, alpha:1.2e-6, nu:0.2, uts:110e6,
+    tMax:1200, optLo:400, optHi:1000, oxOn:500, oxA:34, muRef:0.56, base:'#26282c', caliper:'#2c3138', pattern:'cc',
+    mu:[[-20,0.16],[100,0.2],[250,0.3],[400,0.47],[500,0.55],[900,0.58],[1100,0.52],[1300,0.42],[1600,0.32]] }
+};
+function muAt(m, T){ const t=m.mu; if (T<=t[0][0]) return t[0][1];
+  for (let i=1;i<t.length;i++) if (T<=t[i][0]) return lerp(t[i-1][1], t[i][1], (T-t[i-1][0])/(t[i][0]-t[i-1][0]));
+  return t[t.length-1][1]; }
+
+/* ---------------- cars (approximate public figures) ---------------- */
+const CARS = [
+  { id:'sf90', group:'Road supercars', name:'Ferrari SF90 Stradale', cls:'road', mass:1720, power:735, top:340, CdA:0.66, ClA:0.9, muT:1.15, D:398, t:38, vent:1.6, solid:0.62, inner:0.6, mat:'ccm', bias:0.66, paint:'#c4232b', len:4.7, wr:0.35,
+    note:'Plug-in hybrid. The real car also recovers energy with its electric motors; here all braking is done by friction.' },
+  { id:'revuelto', group:'Road supercars', name:'Lamborghini Revuelto', cls:'road', mass:1880, power:747, top:350, CdA:0.7, ClA:1.0, muT:1.15, D:410, t:38, vent:1.6, solid:0.62, inner:0.6, mat:'ccm', bias:0.65, paint:'#e39a17', len:4.95, wr:0.36,
+    note:'V12 hybrid with carbon ceramic brakes as standard. Heavy, so each stop dumps a lot of energy.' },
+  { id:'gt3rs', group:'Road supercars', name:'Porsche 911 GT3 RS (992)', cls:'gt3', mass:1520, power:386, top:296, CdA:0.75, ClA:2.25, muT:1.25, D:410, t:36, vent:1.6, solid:0.62, inner:0.6, mat:'ccm', bias:0.64, paint:'#9aa3ab', len:4.57, wr:0.35,
+    note:'Track-focused road car with huge downforce. Carbon ceramic brakes are optional; iron is standard.' },
+  { id:'750s', group:'Road supercars', name:'McLaren 750S', cls:'road', mass:1480, power:552, top:332, CdA:0.62, ClA:0.6, muT:1.15, D:390, t:34, vent:1.6, solid:0.62, inner:0.6, mat:'ccm', bias:0.64, paint:'#f07a1a', len:4.57, wr:0.35,
+    note:'Light carbon-tub supercar with carbon ceramic brakes as standard.' },
+  { id:'296gt3', group:'GT3 race cars', name:'Ferrari 296 GT3', cls:'gt3', mass:1330, power:441, top:290, CdA:0.8, ClA:2.6, muT:1.6, D:390, t:36, vent:1.9, solid:0.6, inner:0.6, mat:'iron', bias:0.58, paint:'#c4232b', len:4.68, wr:0.35,
+    note:'Customer GT3 racer. Like most GT3 cars it races on iron/steel discs for cost and endurance.' },
+  { id:'huracangt3', group:'GT3 race cars', name:'Lamborghini Huracán GT3 EVO2', cls:'gt3', mass:1330, power:430, top:285, CdA:0.8, ClA:2.5, muT:1.6, D:380, t:35, vent:1.9, solid:0.6, inner:0.6, mat:'iron', bias:0.58, paint:'#6fae2f', len:4.55, wr:0.35,
+    note:'V10 GT3 racer. Iron discs, slick tyres and large wings.' },
+  { id:'911gt3r', group:'GT3 race cars', name:'Porsche 911 GT3 R (992)', cls:'gt3', mass:1340, power:415, top:285, CdA:0.8, ClA:2.6, muT:1.6, D:390, t:35, vent:1.9, solid:0.6, inner:0.6, mat:'iron', bias:0.57, paint:'#d8dde2', len:4.62, wr:0.35,
+    note:'Rear-engined GT3 racer. Rear weight means less brake bias to the front.' },
+  { id:'f1-2026', group:'Formula 1', name:'F1 car · 2026 rules', cls:'f1', mass:800, power:750, top:345, CdA:1.0, ClA:3.6, muT:1.8, D:328, t:32, vent:3.4, solid:0.55, inner:0.6, mat:'cc', bias:0.56, paint:'#1f4fb4', len:5.4, wr:0.36,
+    note:'Lighter car, less downforce. Energy recovery also slows the rear wheels; not modelled here.' },
+  { id:'f1-2014', group:'Formula 1', name:'F1 car · 2014 hybrid era', cls:'f1', mass:760, power:630, top:340, CdA:1.2, ClA:3.8, muT:1.8, D:278, t:32, vent:3.4, solid:0.55, inner:0.6, mat:'cc', bias:0.56, paint:'#9aa6b2', len:5.6, wr:0.33,
+    note:'First turbo-hybrid season, with small 278 mm carbon-carbon discs.' },
+  { id:'f1-2004', group:'Formula 1', name:'F1 car · 2004 V10 era', cls:'f1', mass:650, power:690, top:360, CdA:1.2, ClA:4.2, muT:1.85, D:278, t:28, vent:3.2, solid:0.55, inner:0.6, mat:'cc', bias:0.57, paint:'#d12b2b', len:4.6, wr:0.33,
+    note:'Very light, very high downforce. Among the hardest-braking cars ever raced.' },
+  { id:'hatch', group:'Everyday reference', name:'Family hatchback', cls:'hatch', mass:1250, power:85, top:185, CdA:0.65, ClA:0, muT:0.95, D:280, t:24, vent:1.3, solid:0.7, inner:0.6, mat:'iron', bias:0.72, paint:'#3a6ea5', len:4.1, wr:0.31,
+    note:'Everyday car for reference: small iron discs, no downforce, road tyres.' }
+];
+const carById = id => CARS.find(c=>c.id===id);
+
+/* ---------------- scenarios ---------------- */
+const SCN = {
+  lap:{ name:'Race lap', desc:'A fast circuit with seven braking zones, looped. Discs start pre-warmed, as after an out lap. Start speed is not used.' },
+  stop:{ name:'Single hard stop', desc:'Cruise at the start speed, then one full stop. Shows the temperature spike from one big stop and how slowly a parked disc cools.' },
+  fade:{ name:'Fade test', desc:'Eight hard stops back to back with short sprints between them. Heat builds faster than it escapes. Engineers test fade this way.' },
+  mountain:{ name:'Mountain descent', desc:'Holding 70 km/h down a 10% slope for four minutes. The brakes absorb gravity non-stop until heat in equals heat out.' },
+  city:{ name:'City traffic', desc:'Gentle stops from 50 km/h every few seconds. Iron is happy here; carbon discs may never reach working temperature.' },
+  cold:{ name:'Cold morning', desc:'4 °C outside, four stops from 80 km/h with the same pedal pressure each time. Watch carbon discs bite less until they warm up.' }
+};
+function buildScenario(id, car, P){
+  const top = car.top/3.6, bOf = a => clamp(a/(car.muT*G), 0, 1);
+  const c = [];
+  if (id==='stop'){ c.push({do:'cruise',v:P.v0,dur:3},{do:'brake',to:0,b:P.I},{do:'wait',dur:Infinity}); return {cmds:c,loop:null}; }
+  if (id==='fade'){ c.push({do:'cruise',v:P.v0,dur:2}); for (let i=0;i<8;i++) c.push({do:'brake',to:P.v0*0.35,b:P.I},{do:'accel',to:P.v0,max:18});
+    c.push({do:'cruise',v:Math.min(100/3.6,P.v0),dur:Infinity}); return {cmds:c,loop:null}; }
+  if (id==='lap'){
+    const k = {road:1, gt3:1.15, f1:1.38, hatch:0.8}[car.cls];
+    const corners=[95,150,70,185,60,120,140], ends=[0.92,0.62,0.78,0.7,0.88,0.55,0.72];
+    c.push({do:'cruise',v:corners[6]*k/3.6,dur:1});
+    corners.forEach((cs0,i)=>{ const cs=Math.min(cs0*k/3.6, top*0.7); const tgt=Math.max(ends[i]*top, cs+30/3.6);
+      c.push({do:'accel',to:tgt,max:14},{do:'brake',to:cs,b:P.I},{do:'cruise',v:cs,dur:2.5}); });
+    return {cmds:c,loop:1,prewarm:true};
+  }
+  if (id==='mountain'){ const v=70/3.6; c.push({do:'cruise',v,dur:3},{do:'grade',value:0.10},{do:'hold',v,dur:240},{do:'grade',value:0},{do:'cruise',v,dur:Infinity}); return {cmds:c,loop:null}; }
+  if (id==='city'){ c.push({do:'accel',to:50/3.6,thr:0.35,max:15},{do:'cruise',v:50/3.6,dur:6},{do:'brake',to:0,b:bOf(0.3*G)},{do:'wait',dur:4}); return {cmds:c,loop:0}; }
+  if (id==='cold'){ c.push({do:'cruise',v:80/3.6,dur:2}); for (let i=0;i<4;i++){ c.push({do:'brake',to:0,b:bOf(0.45*G)},{do:'wait',dur:3},{do:'accel',to:80/3.6,thr:0.6,max:15},{do:'cruise',v:80/3.6,dur:2}); }
+    c.push({do:'brake',to:0,b:bOf(0.45*G)},{do:'wait',dur:Infinity}); return {cmds:c,loop:null}; }
+}
+
+/* ---------------- disc thermal model ---------------- */
+class Disc {
+  constructor(key, geo){ this.key=key; this.m=MATS[key]; this.setGeo(geo); }
+  setGeo(g){ const D=g.D/1000, t=g.t/1000, Di=D*g.inner; this.Dmm=g.D; this.tmm=g.t;
+    this.Aring=Math.PI/4*(D*D-Di*Di); this.A=2*this.Aring; this.Av=this.A*g.vent;
+    this.mass=this.m.rho*this.Aring*t*g.solid; this.ms=0.3*this.mass; this.mc=0.7*this.mass; this.G=this.m.k*this.A/(t/2); }
+  reset(T){ this.Ts=T; this.Tc=T; this.peak=T; this.ox=0; this.fat=0; this.cycles=0; this._cyc=false; this._cp=0; this.qin=0; this.qout=0; this.E=0; this.sr=0; }
+  get mu(){ return muAt(this.m, this.Ts); }
+  get fade(){ return this.mu/this.m.muRef; }
+  step(Pin, v, Ta, air, dt){
+    const m=this.m, h=(12+7.5*Math.pow(Math.max(v,0),0.8))*air;
+    const TsK=this.Ts+273.15, TaK=Ta+273.15;
+    const qc=this.G*(this.Ts-this.Tc), qs=h*this.A*(this.Ts-Ta), qr=m.eps*SIG*this.A*(TsK**4-TaK**4), qv=h*this.Av*(this.Tc-Ta)*0.9;
+    this.Ts += (Pin-qc-qs-qr)/(this.ms*m.cp)*dt;
+    this.Tc += (qc-qv)/(this.mc*m.cp)*dt;
+    this.qin=Pin; this.qout=qs+qr+qv; this.E+=Pin*dt; if (this.Ts>this.peak) this.peak=this.Ts;
+    this.sr = 0.5*m.E*m.alpha*Math.abs(this.Ts-this.Tc)/(1-m.nu)/m.uts;
+    if (!this._cyc && this.sr>0.15){ this._cyc=true; this._cp=this.sr; }
+    if (this._cyc){ this._cp=Math.max(this._cp,this.sr); if (this.sr<0.06){ this._cyc=false; this.cycles++; this.fat += 100/(50*Math.pow(1/this._cp,12)); } }
+    if (m.oxOn!=null && this.Ts>m.oxOn) this.ox += m.oxA*Math.exp(-EA/(RGAS*TsK))*dt;
+  }
+}
+function discStatus(d){
+  const m=d.m, T=d.Ts, out=[];
+  if (T>m.tMax) out.push(['Over limit','crit']);
+  else if (d.fade<0.85 && T>m.optHi) out.push(['Fading','crit']);
+  else if (T>m.optHi) out.push(['Hot','warn']);
+  else if (T<m.optLo && d.fade<0.92) out.push(['Cold','cool']);
+  else out.push(['In window','ok']);
+  if (T>525) out.push(['Glowing','heat']);
+  if (m.oxOn!=null && T>m.oxOn) out.push(['Oxidising','violet']);
+  return out;
+}
+
+/* ---------------- vehicle + driver simulation ---------------- */
+const sim = {
+  setup(o){ Object.assign(this,o); this.A=new Disc(o.matA,o.geo); this.B=o.matB?new Disc(o.matB,o.geo):null;
+    this.scn=buildScenario(o.scnId,o.car,{v0:o.v0,I:o.I}); this.reset(); },
+  reset(){
+    const s=this.scn; this.t=0; this.x=0; this.ci=0; this.ct=0; this.grade=0; this.b=0; this.thr=0; this.acc=0; this.aB=0;
+    this.v=s.cmds[0].v ?? 0; this.stop=null; this.lastStop=null; this.peakG=0; this.flags={}; this.wheelAng=0; this.nextSample=0;
+    const warm = d => s.prewarm ? Math.max(P.amb, d.m.optLo+80) : P.amb;
+    this.A.reset(warm(this.A)); if (this.B) this.B.reset(warm(this.B));
+    log.clear(); charts.forEach(c=>c.clear());
+    if (s.prewarm) log.add(0,'Discs pre-warmed to working temperature, as racing drivers do on the out lap.','ok');
+    if (this.B) log.add(0,`Disc masses: ${this.A.m.short} ${fmt(this.A.mass,1)} kg vs ${this.B.m.short} ${fmt(this.B.mass,1)} kg (same size).`,'cool');
+  },
+  next(){
+    const cmd=this.scn.cmds[this.ci];
+    if (cmd && cmd.do==='brake' && this.stop){ const s=this.stop, dist=this.x-s.x0, dt=this.t-s.t0;
+      if (dt>0.3){ const g=(s.v0-this.v)/dt/G; this.lastStop={v0:s.v0,v1:this.v,dist,dt,g};
+        log.add(this.t, (this.v<0.5? `Stopped from ${fmt(s.v0*3.6)} km/h` : `Slowed ${fmt(s.v0*3.6)} → ${fmt(this.v*3.6)} km/h`)+` in ${fmt(dist)} m (${fmt(dt,1)} s, average ${fmt(g,2)} g).`,'ok'); }
+      this.stop=null; }
+    this.ci++; this.ct=0;
+    if (this.ci>=this.scn.cmds.length) this.ci = this.scn.loop ?? this.scn.cmds.length-1;
+    const n=this.scn.cmds[this.ci]; if (n.do==='brake' && this.v>3) this.stop={x0:this.x,v0:this.v,t0:this.t};
+  },
+  step(dt){
+    const car=this.car, m=car.mass, v=this.v;
+    const Fl=0.6*car.ClA*v*v, Fd=0.6*car.CdA*v*v, Frr=v>0.05?0.012*m*G:0, Fg=m*G*Math.sin(Math.atan(this.grade));
+    const aT=car.muT*(G+Fl/m), fade=this.A.fade;
+    const cmd=this.scn.cmds[this.ci]; let b=0, thr=0, done=false;
+    this.ct+=dt;
+    switch(cmd.do){
+      case 'cruise': { const vt=cmd.v; thr=clamp((Fd+Frr-Fg)*Math.max(v,2)/(car.power*1000)+0.25*(vt-v),0,1); if (v>vt+1.5) b=clamp(0.08*(v-vt),0,0.6); done=this.ct>=cmd.dur; break; }
+      case 'accel': thr=cmd.thr??1; done=v>=cmd.to || this.ct>=(cmd.max??30); break;
+      case 'brake': b=cmd.b; done = cmd.to<=0 ? v<=0.05 : v<=cmd.to; break;
+      case 'wait': done=this.ct>=cmd.dur; break;
+      case 'hold': { const need=(Fg-Fd-Frr)/m; b=clamp((need+0.6*(v-cmd.v))/(aT*Math.max(fade,0.05)),0,1); done=this.ct>=cmd.dur; break; }
+      case 'grade': this.grade=cmd.value; done=true; break;
+    }
+    let aB=Math.min(b*aT*fade, aT); if (v<=0.05) aB=0;
+    const Fb=m*aB, Fdrive = thr>0 ? Math.min(thr*car.power*1000/Math.max(v,4), car.muT*m*G*0.95) : 0;
+    let nv=v+(Fdrive+Fg-Fb-Fd-Frr)/m*dt; if (nv<0) nv=0; if (v<=0.05 && b>0) nv=0;
+    this.acc=(nv-v)/dt; this.v=nv; this.x+=nv*dt; this.t+=dt; this.b=b; this.thr=thr; this.aB=aB;
+    if (b>0.02) this.peakG=Math.max(this.peakG,-this.acc/G);
+    const Pin=Fb*v*P.bias/2*0.92;
+    this.A.step(Pin,v,P.amb,P.air,dt); if (this.B) this.B.step(Pin,v,P.amb,P.air,dt);
+    this.wheelAng += v/car.wr*dt*0.05;
+    this.events(this.A,'Main'); if (this.B) this.events(this.B,'Comparison');
+    if (done) this.next();
+  },
+  events(d, who){
+    const f=this.flags, k=who[0], m=d.m, T=d.Ts, say=(id,on,off,msg,cls)=>{ const key=k+id; if (!f[key] && on){ f[key]=true; log.add(this.t,`${who} disc (${m.short}): ${msg}`,cls);} else if (f[key] && off) f[key]=false; };
+    say('glow', T>525, T<470, `passed 525 °C and now glows dull red. Hot solids start giving off visible light around here.`, 'heat');
+    if (m.pattern==='iron') say('eut', T>727, T<660, `above 727 °C, the eutectoid line on the Fe–C diagram. Hot spots that cool quickly can form hard martensite, a cause of brake judder.`, 'crit');
+    say('fade', d.fade<0.85 && T>m.optHi, d.fade>0.95, `brake fade. Friction is down ${fmt((1-d.fade)*100)}%, so the same pedal gives less stopping force.`, 'crit');
+    say('cold', T<m.optLo && this.b>0.05 && d.fade<0.9, T>m.optLo+40, `cold bite. Below its working temperature (about ${m.optLo} °C) friction is only ${fmt(d.fade*100)}% of normal.`, 'cool');
+    if (m.oxOn!=null) say('ox', T>m.oxOn, T<m.oxOn-60, `oxidation started. Above about ${m.oxOn} °C oxygen attacks the carbon and the disc slowly loses mass.`, 'violet');
+    say('over', T>m.tMax, T<m.tMax-80, `over its working limit of ${fmt(m.tMax)} °C.`, 'crit');
+    say('stress', d.sr>0.6, d.sr<0.3, `high thermal stress, ${fmt(d.sr*100)}% of material strength. The hot face expands faster than the cooler core.`, 'crit');
+  }
+};
+function phaseOf(){ const c=sim.scn.cmds[sim.ci].do;
+  if (c==='brake') return 'Braking'; if (c==='accel') return 'Accelerating'; if (c==='hold') return 'Descending';
+  if (c==='wait') return sim.v<0.1?'Stopped':'Coasting'; return sim.b>0.03?'Braking':'Cruising'; }
+
+/* ---------------- event log ---------------- */
+const log = { el:$('#log'), items:[], dirty:true,
+  clear(){ this.items=[]; this.dirty=true; },
+  add(t,text,cls){ this.items.unshift({t,text,cls}); if (this.items.length>30) this.items.pop(); this.dirty=true; },
+  render(){ if (!this.dirty) return; this.dirty=false;
+    if (!this.items.length){ this.el.innerHTML='<li class="log-empty">Events like glowing, fade and cold bite will appear here.</li>'; return; }
+    this.el.innerHTML=this.items.map(i=>`<li class="${i.cls}"><time>${fmt(i.t,1)} s</time><span>${i.text}</span></li>`).join(''); } };
+
+/* ---------------- strip charts ---------------- */
+function nice(x){ const p=Math.pow(10,Math.floor(Math.log10(x))), r=x/p; return (r<=1?1:r<=2?2:r<=5?5:10)*p; }
+function fitCanvas(c){ const dpr=window.devicePixelRatio||1, w=c.clientWidth, h=c.clientHeight;
+  if (c.width!==Math.round(w*dpr) || c.height!==Math.round(h*dpr)){ c.width=Math.round(w*dpr); c.height=Math.round(h*dpr); }
+  const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); return {ctx,w,h}; }
+class Chart {
+  constructor(canvas, legend, cfg){ this.c=canvas; this.lg=legend; this.cfg=cfg; this.data=[]; this.win=90; }
+  clear(){ this.data=[]; }
+  push(t,v){ this.data.push([t,v]); while (this.data.length && this.data[0][0]<t-this.win-1) this.data.shift(); }
+  legend(){ this.lg.innerHTML=this.series().map(s=>`<span><i class="${s.dash?'dash':''}" style="background:${s.color};color:${s.color}"></i>${s.label}</span>`).join(''); }
+  series(){ return this.cfg.series.filter(s=>!s.when || s.when()); }
+  axis(ax){ if (!ax) return null; let max=ax.max; if (ax.auto){ let mx=0; for (const [,v] of this.data) for (const s of this.series()) if ((s.axis||'l')===ax.side && v[s.key]!=null) mx=Math.max(mx,v[s.key]); max=Math.max(ax.max, nice(mx*1.08||1)); } return {min:ax.min,max}; }
+  draw(now){
+    const {ctx,w,h}=fitCanvas(this.c); ctx.clearRect(0,0,w,h);
+    const L=this.axis({...this.cfg.l,side:'l'}), R=this.cfg.r?this.axis({...this.cfg.r,side:'r'}):null;
+    const pl=46, pr=R?44:10, pt=8, pb=20, pw=w-pl-pr, ph=h-pt-pb, t0=now-this.win;
+    const X=t=>pl+(t-t0)/this.win*pw, Y=(v,a)=>pt+ph-(v-a.min)/(a.max-a.min)*ph;
+    ctx.font='10.5px "IBM Plex Mono", monospace'; ctx.textBaseline='middle';
+    for (let i=0;i<=4;i++){ const y=pt+ph*i/4; ctx.strokeStyle=COL.line; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(pl,y+.5); ctx.lineTo(pl+pw,y+.5); ctx.stroke();
+      const lv=L.max-(L.max-L.min)*i/4; ctx.fillStyle=COL.muted; ctx.textAlign='right'; ctx.fillText(fmt(lv,this.cfg.l.dp||0),pl-6,y);
+      if (R){ const rv=R.max-(R.max-R.min)*i/4; ctx.textAlign='left'; ctx.fillText(fmt(rv,this.cfg.r.dp||0),pl+pw+6,y); } }
+    ctx.textAlign='left'; ctx.fillStyle=COL.faint; ctx.fillText(this.cfg.l.unit,pl+4,pt+8); if (R){ ctx.textAlign='right'; ctx.fillText(this.cfg.r.unit,pl+pw-4,pt+8); }
+    ctx.textBaseline='top'; ctx.fillStyle=COL.faint;
+    [90,60,30,0].forEach(s=>{ const x=X(now-s); ctx.textAlign= s===0?'right':'center'; ctx.fillText(s===0?'now':`−${s} s`, x, pt+ph+5); });
+    for (const r of (this.cfg.refs?this.cfg.refs():[])){ const a=r.axis==='r'?R:L; if (!a || r.v>a.max) continue; const y=Y(r.v,a);
+      ctx.setLineDash([3,4]); ctx.strokeStyle=r.color; ctx.globalAlpha=.7; ctx.beginPath(); ctx.moveTo(pl,y); ctx.lineTo(pl+pw,y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
+      ctx.fillStyle=r.color; ctx.textAlign='left'; ctx.textBaseline='bottom'; ctx.fillText(r.label, pl+6, y-2); }
+    ctx.save(); ctx.beginPath(); ctx.rect(pl,pt,pw,ph); ctx.clip();
+    for (const s of this.series()){ const a=(s.axis||'l')==='r'?R:L; const pts=this.data.filter(d=>d[1][s.key]!=null); if (pts.length<2) continue;
+      ctx.beginPath(); pts.forEach((d,i)=>{ const x=X(d[0]), y=Y(clamp(d[1][s.key],a.min,a.max*1.2),a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+      if (s.fill){ ctx.lineTo(X(pts[pts.length-1][0]),Y(a.min,a)); ctx.lineTo(X(pts[0][0]),Y(a.min,a)); ctx.closePath(); ctx.globalAlpha=s.alpha||.18; ctx.fillStyle=s.color; ctx.fill(); ctx.globalAlpha=1;
+        ctx.beginPath(); pts.forEach((d,i)=>{ const x=X(d[0]), y=Y(clamp(d[1][s.key],a.min,a.max*1.2),a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); }
+      ctx.setLineDash(s.dash||[]); ctx.strokeStyle=s.color; ctx.lineWidth=s.w||1.8; ctx.lineJoin='round'; ctx.stroke(); ctx.setLineDash([]);
+      const last=pts[pts.length-1]; ctx.fillStyle=s.color; ctx.beginPath(); ctx.arc(X(last[0]),Y(clamp(last[1][s.key],a.min,a.max*1.2),a),3,0,7); ctx.fill(); }
+    ctx.restore();
+  }
+}
+const hasB = () => !!sim.B;
+const charts = [
+  new Chart($('#ch-speed'),$('#lg-speed'),{ l:{min:0,max:200,auto:true,unit:'km/h'}, r:{min:0,max:100,unit:'%'}, series:[
+    {key:'pedal',label:'Brake pedal',color:COL.heat,axis:'r',fill:true,alpha:.22,w:1.2},
+    {key:'thr',label:'Throttle',color:COL.ok,axis:'r',fill:true,alpha:.10,w:1},
+    {key:'spd',label:'Speed',color:COL.cool,w:2.2}]}),
+  new Chart($('#ch-temp'),$('#lg-temp'),{ l:{min:0,max:400,auto:true,unit:'°C'}, refs:()=>[{v:sim.A.m.tMax,color:COL.crit,label:`main disc limit ${sim.A.m.tMax} °C`}], series:[
+    {key:'aS',label:'Main · surface',color:COL.heat,w:2.2},{key:'aC',label:'Main · core',color:COL.heat2,dash:[5,4]},
+    {key:'bS',label:'Compare · surface',color:COL.cool,w:2,when:hasB},{key:'bC',label:'Compare · core',color:COL.cool2,dash:[5,4],when:hasB}]}),
+  new Chart($('#ch-power'),$('#lg-power'),{ l:{min:0,max:20,auto:true,unit:'kW'}, series:[
+    {key:'qin',label:'Heat in (braking)',color:COL.heat,fill:true,alpha:.25},{key:'qout',label:'Heat out (main)',color:COL.cool,w:2},{key:'qoutB',label:'Heat out (compare)',color:COL.cool2,dash:[5,4],when:hasB}]}),
+  new Chart($('#ch-mu'),$('#lg-mu'),{ l:{min:0,max:0.7,unit:'μ',dp:2}, r:{min:0,max:1,auto:true,unit:'g',dp:1}, series:[
+    {key:'g',label:'Deceleration',color:COL.violet,axis:'r',fill:true,alpha:.12,w:1.4},
+    {key:'muA',label:'Main friction μ',color:COL.heat,w:2.2},{key:'muB',label:'Compare friction μ',color:COL.cool,w:2,when:hasB}]})
+];
+function sampleCharts(){ const A=sim.A,B=sim.B;
+  charts[0].push(sim.t,{spd:sim.v*3.6,pedal:sim.b*100,thr:sim.thr*100});
+  charts[1].push(sim.t,{aS:A.Ts,aC:A.Tc,bS:B?B.Ts:null,bC:B?B.Tc:null});
+  charts[2].push(sim.t,{qin:A.qin/1000,qout:A.qout/1000,qoutB:B?B.qout/1000:null});
+  charts[3].push(sim.t,{muA:A.mu,muB:B?B.mu:null,g:Math.max(0,-sim.acc/G)}); }
+
+/* ---------------- side-view scene ---------------- */
+const scene = { c:$('#sceneCv'), off:0, parts:[], streaks:[] };
+function poly(ctx, pts){ ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); }
+const SHAPES = {
+  road:{ body:[[-0.5,0.075],[-0.505,0.16],[-0.49,0.215],[-0.4,0.235],[-0.26,0.25],[-0.14,0.315],[-0.04,0.335],[0.05,0.33],[0.13,0.295],[0.24,0.22],[0.36,0.185],[0.46,0.15],[0.505,0.11],[0.5,0.075],[0.42,0.06],[-0.42,0.06]],
+    win:[[-0.12,0.3],[-0.04,0.318],[0.04,0.314],[0.1,0.29],[0.175,0.238],[0.02,0.25],[-0.08,0.26]], wheels:[0.31,-0.31], r:0.078, intake:[[-0.24,0.11],[-0.1,0.17],[-0.09,0.12],[-0.22,0.095]] },
+  hatch:{ body:[[-0.48,0.08],[-0.49,0.3],[-0.43,0.4],[-0.3,0.415],[0.05,0.41],[0.2,0.31],[0.42,0.27],[0.49,0.21],[0.495,0.1],[0.45,0.072],[-0.45,0.07]],
+    win:[[-0.4,0.385],[0.04,0.39],[0.17,0.305],[-0.42,0.3]], wheels:[0.31,-0.31], r:0.076 },
+  f1:{ body:[[-0.4,0.035],[-0.4,0.11],[-0.3,0.13],[-0.16,0.17],[-0.08,0.235],[-0.04,0.235],[0,0.17],[0.06,0.16],[0.12,0.15],[0.3,0.1],[0.47,0.065],[0.5,0.05],[0.47,0.04],[0.2,0.04]],
+    wheels:[0.34,-0.32], r:0.066 }
+};
+function drawBody(ctx, car){
+  const cls=car.cls, S=SHAPES[cls==='gt3'?'road':cls], paint=car.paint;
+  const grad=ctx.createLinearGradient(0,0.42,0,0.04); grad.addColorStop(0,'#ffffff'); grad.addColorStop(0.08,paint); grad.addColorStop(1,'#000000');
+  if (cls==='f1'){
+    ctx.fillStyle='#14181d'; ctx.fillRect(-0.42,0.02,0.74,0.022);
+    poly(ctx,S.body); ctx.fillStyle=paint; ctx.fill(); ctx.globalAlpha=.35; ctx.fillStyle=grad; ctx.fill(); ctx.globalAlpha=1;
+    poly(ctx,[[-0.2,0.06],[-0.2,0.13],[0.08,0.142],[0.12,0.09],[0.06,0.06]]); ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fill();
+    poly(ctx,[[0.42,0.025],[0.545,0.02],[0.545,0.048],[0.46,0.052]]); ctx.fillStyle='#1b2026'; ctx.fill();
+    ctx.fillStyle='#1b2026'; ctx.fillRect(-0.485,0.095,0.05,0.16); ctx.fillStyle=paint; ctx.fillRect(-0.5,0.215,0.1,0.022); ctx.fillStyle='#1b2026'; ctx.fillRect(-0.49,0.24,0.09,0.012);
+    ctx.beginPath(); ctx.arc(0,0.188,0.022,0,7); ctx.fillStyle='#f0f2f4'; ctx.fill(); ctx.fillStyle='#0c1218'; ctx.fillRect(0.002,0.183,0.02,0.01);
+    ctx.beginPath(); ctx.moveTo(0.075,0.165); ctx.quadraticCurveTo(0.02,0.222,-0.055,0.205); ctx.lineWidth=0.009; ctx.strokeStyle='#1b2026'; ctx.stroke();
+    return;
+  }
+  poly(ctx,S.body); ctx.fillStyle=cls==='gt3' && car.group==='GT3 race cars' ? '#e9edf1' : paint; ctx.fill();
+  if (cls==='gt3' && car.group==='GT3 race cars'){ ctx.save(); poly(ctx,S.body); ctx.clip(); poly(ctx,[[-0.34,0.0],[-0.2,0.0],[0.08,0.4],[-0.06,0.4]]); ctx.fillStyle=paint; ctx.fill(); poly(ctx,[[-0.16,0],[-0.12,0],[0.16,0.4],[0.12,0.4]]); ctx.fill(); ctx.restore(); }
+  poly(ctx,S.body); ctx.globalAlpha=.4; ctx.fillStyle=grad; ctx.fill(); ctx.globalAlpha=1;
+  poly(ctx,S.win); ctx.fillStyle='#0c1218'; ctx.fill(); ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=0.003; ctx.stroke();
+  if (S.intake){ poly(ctx,S.intake); ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fill(); }
+  if (cls==='gt3'){ ctx.strokeStyle='#14181d'; ctx.lineWidth=0.008; ctx.beginPath(); ctx.moveTo(-0.42,0.235); ctx.lineTo(-0.445,0.335); ctx.stroke();
+    poly(ctx,[[-0.535,0.33],[-0.37,0.345],[-0.37,0.358],[-0.535,0.347]]); ctx.fillStyle='#14181d'; ctx.fill(); ctx.fillRect(-0.54,0.305,0.018,0.065);
+    ctx.fillRect(0.4,0.052,0.13,0.01); }
+  // lights
+  ctx.fillStyle='rgba(240,245,250,0.85)'; poly(ctx,[[0.4,0.168],[0.47,0.146],[0.475,0.138],[0.405,0.158]]); ctx.fill();
+  const bl=sim.b>0.03; ctx.save(); if (bl){ ctx.shadowColor='#ff2a1a'; ctx.shadowBlur=18; }
+  ctx.fillStyle= bl ? '#ff3b2a' : '#5a1512'; const ry=cls==='hatch'?0.25:0.17; ctx.fillRect(-0.508,ry,0.02,0.03); ctx.restore();
+}
+function drawWheel(ctx,x,y,r,ang,T,mat,cls,spin){
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fillStyle='#0f1216'; ctx.fill(); ctx.lineWidth=Math.max(1,r*.05); ctx.strokeStyle='#272d34'; ctx.stroke();
+  const dr=r*0.66, g=glowAmt(T);
+  ctx.save(); if (g>0){ ctx.shadowColor=rgb(ramp(GLOW,T)); ctx.shadowBlur=g*r*1.3; }
+  ctx.beginPath(); ctx.arc(x,y,dr,0,7); ctx.fillStyle=rgb(tempRGB(T,mat.base,false)); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(x,y,dr*0.9,-2.55,-1.65); ctx.lineWidth=dr*0.34; ctx.strokeStyle=mat.caliper; ctx.lineCap='round'; ctx.stroke(); ctx.lineCap='butt';
+  const rim=cls==='f1'?'#2f353d':'#c4cad1', n=cls==='f1'?10:5;
+  ctx.globalAlpha=clamp(1-spin/30,0.35,1); ctx.strokeStyle=rim; ctx.lineWidth=cls==='f1'?r*0.06:r*0.13; ctx.lineCap='round';
+  for (let i=0;i<n;i++){ const a=ang+i*Math.PI*2/n; ctx.beginPath(); ctx.moveTo(x+Math.cos(a)*r*0.18,y+Math.sin(a)*r*0.18); ctx.lineTo(x+Math.cos(a)*r*0.7,y+Math.sin(a)*r*0.7); ctx.stroke(); }
+  ctx.globalAlpha=1; ctx.lineCap='butt';
+  ctx.beginPath(); ctx.arc(x,y,r*0.74,0,7); ctx.lineWidth=r*0.06; ctx.strokeStyle=rim; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x,y,r*0.16,0,7); ctx.fillStyle=rim; ctx.fill(); ctx.beginPath(); ctx.arc(x,y,r*0.06,0,7); ctx.fillStyle='#14181d'; ctx.fill();
+}
+function drawScene(dtVis){
+  const {ctx,w,h}=fitCanvas(scene.c), car=sim.car, v=sim.v;
+  const L=Math.min(w*0.62,640), ppm=L/car.len*0.15; scene.off+=v*dtVis*ppm;
+  let g=ctx.createLinearGradient(0,0,0,h); g.addColorStop(0,'#0c141d'); g.addColorStop(1,'#17222e'); ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  const gy=Math.round(h*0.8);
+  const gs=240, o1=(scene.off*0.06)%gs;
+  for (let x=-o1-gs;x<w+gs;x+=gs){ ctx.fillStyle='#152130'; ctx.fillRect(x+12,gy-170,gs-50,90); ctx.fillStyle='#1d2c3c'; ctx.fillRect(x+12,gy-170,gs-50,5);
+    for (let i=0;i<6;i++){ ctx.fillStyle='rgba(255,214,150,0.16)'; ctx.fillRect(x+24+i*30,gy-158,16,3); } }
+  ctx.fillStyle='#1b2734'; ctx.fillRect(0,gy-52,w,26);
+  const fp=64, o2=(scene.off*0.5)%fp; ctx.fillStyle='#2a3a4b'; for (let x=-o2;x<w+fp;x+=fp) ctx.fillRect(x,gy-96,3,70);
+  ctx.strokeStyle='rgba(130,150,170,0.18)'; ctx.lineWidth=1; [96,80,64].forEach(d=>{ ctx.beginPath(); ctx.moveTo(0,gy-d+.5); ctx.lineTo(w,gy-d+.5); ctx.stroke(); });
+  g=ctx.createLinearGradient(0,gy-26,0,h); g.addColorStop(0,'#252f3a'); g.addColorStop(1,'#0f141a'); ctx.fillStyle=g; ctx.fillRect(0,gy-26,w,h-gy+26);
+  const kw=38, o3=scene.off%(kw*2); for (let x=-o3;x<w+kw*2;x+=kw*2){ ctx.fillStyle='#b8352e'; ctx.fillRect(x,gy-26,kw,7); ctx.fillStyle='#d9dde2'; ctx.fillRect(x+kw,gy-26,kw,7); }
+  const dw=90, o4=scene.off%(dw*2); ctx.fillStyle='rgba(220,226,232,0.45)'; for (let x=-o4;x<w+dw*2;x+=dw*2) ctx.fillRect(x,gy+24,dw,3);
+  const sl=clamp((v-25)/60,0,1);
+  if (sl>0 && dtVis>0){ if (scene.streaks.length<40 && Math.random()<sl) scene.streaks.push({x:w+20,y:gy-140+Math.random()*130,len:40+Math.random()*120});
+    scene.streaks.forEach(s=>s.x-=v*dtVis*ppm*2.2); scene.streaks=scene.streaks.filter(s=>s.x+s.len>0); }
+  ctx.strokeStyle=`rgba(200,220,240,${0.15*sl})`; ctx.lineWidth=1; scene.streaks.forEach(s=>{ ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(s.x+s.len,s.y); ctx.stroke(); });
+
+  const cx=w*0.5, S=SHAPES[car.cls==='gt3'?'road':car.cls], r=S.r*L;
+  ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(cx,gy+2,L*0.5,7,0,0,7); ctx.fill();
+  const pitch=clamp(-sim.acc/G,-2,3)*(car.cls==='f1'?0.0035:0.012);
+  ctx.save(); ctx.translate(cx,gy-r*0.08); ctx.rotate(pitch); ctx.scale(L,-L); drawBody(ctx,car); ctx.restore();
+  const A=sim.A, Tf=A.Ts, Tr=P.amb+(A.Ts-P.amb)*0.55, spin=v/car.wr*0.05;
+  S.wheels.forEach((wx,i)=>{ ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(cx+wx*L,gy-r,r*1.08,Math.PI,0); ctx.fill(); });
+  S.wheels.forEach((wx,i)=>drawWheel(ctx,cx+wx*L,gy-r,r,sim.wheelAng,i===0?Tf:Tr,A.m,car.cls,spin));
+  const fx=cx+S.wheels[0]*L, fy=gy-r;
+  if (dtVis>0 && Tf>380 && scene.parts.length<90 && Math.random()<clamp((Tf-380)/300,0,1)) scene.parts.push({x:fx+(Math.random()-.5)*r,y:fy-r*0.4,life:1,s:2+Math.random()*4});
+  scene.parts.forEach(p=>{ p.x-=(v*ppm*0.6+12)*dtVis; p.y-=28*dtVis; p.life-=dtVis*0.9; p.s+=dtVis*8; });
+  scene.parts=scene.parts.filter(p=>p.life>0);
+  scene.parts.forEach(p=>{ ctx.fillStyle=`rgba(255,150,70,${0.18*p.life*clamp((Tf-380)/400,0.15,1)})`; ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,7); ctx.fill(); });
+}
+
+/* ---------------- disc close-up ---------------- */
+let thermal=false;
+function seeded(seed){ return ()=>{ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const SPECK = (()=>{ const r=seeded(7), a=[]; for (let i=0;i<260;i++) a.push({r:0.6+r()*0.4, a:r()*Math.PI*2, s:0.4+r()*1.2, l:r()}); return a; })();
+function drawDisc(c, d, ang, spin){
+  const {ctx,w,h}=fitCanvas(c); ctx.clearRect(0,0,w,h);
+  const cx=w/2, cy=h/2, R=Math.min(w,h)*0.42, Ri=R*0.6, m=d.m, amb=P.amb;
+  const cOut=tempRGB(lerp(d.Ts,amb,0.08),m.base,thermal), cMid=tempRGB(d.Ts,m.base,thermal), cIn=tempRGB(lerp(d.Tc,d.Ts,0.35),m.base,thermal);
+  ctx.save();
+  if (!thermal && d.Ts>520){ ctx.shadowColor=rgb(ramp(GLOW,d.Ts)); ctx.shadowBlur=glowAmt(d.Ts)*R*0.45; }
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.moveTo(cx+Ri,cy); ctx.arc(cx,cy,Ri,Math.PI*2,0,true);
+  const gr=ctx.createRadialGradient(cx,cy,Ri,cx,cy,R); gr.addColorStop(0,rgb(cIn)); gr.addColorStop(0.55,rgb(cMid)); gr.addColorStop(1,rgb(cOut));
+  ctx.fillStyle=gr; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(cx,cy); ctx.rotate(ang);
+  const blur=clamp(spin/25,0,0.85);
+  if (m.pattern==='ccm'){ SPECK.forEach(p=>{ const rr=lerp(Ri,R,p.r-0.6>0?(p.r-0.6)/0.4:0); ctx.fillStyle=`rgba(255,255,255,${(thermal?0.05:0.09)*(1-blur)})`; ctx.fillRect(Math.cos(p.a)*rr,Math.sin(p.a)*rr,p.s,p.s); }); }
+  const holes = m.pattern==='cc' ? null : {arms:m.pattern==='ccm'?16:12, per:3};
+  if (holes){ ctx.fillStyle=`rgba(0,0,0,${0.55*(1-blur)})`;
+    for (let i=0;i<holes.arms;i++) for (let j=0;j<holes.per;j++){ const t=(j+0.5)/holes.per, rr=lerp(Ri,R,0.18+t*0.66), a=i*Math.PI*2/holes.arms+t*0.22; ctx.beginPath(); ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,R*0.028,0,7); ctx.fill(); }
+    if (blur>0.05){ for (let j=0;j<holes.per;j++){ const rr=lerp(Ri,R,0.18+((j+0.5)/holes.per)*0.66); ctx.strokeStyle=`rgba(0,0,0,${0.22*blur})`; ctx.lineWidth=R*0.05; ctx.beginPath(); ctx.arc(0,0,rr,0,7); ctx.stroke(); } } }
+  else { ctx.strokeStyle=`rgba(255,255,255,${0.05})`; ctx.lineWidth=1; for (let i=1;i<6;i++){ ctx.beginPath(); ctx.arc(0,0,lerp(Ri,R,i/6),0,7); ctx.stroke(); }
+    ctx.fillStyle=`rgba(0,0,0,${0.5*(1-blur)})`; for (let i=0;i<72;i++){ const a=i*Math.PI*2/72; ctx.beginPath(); ctx.arc(Math.cos(a)*R*0.96,Math.sin(a)*R*0.96,R*0.012,0,7); ctx.fill(); } }
+  const hub=ctx.createRadialGradient(-R*0.1,-R*0.1,R*0.05,0,0,R*0.52); hub.addColorStop(0,'#aab2bb'); hub.addColorStop(1,'#5d656e');
+  ctx.beginPath(); ctx.arc(0,0,R*0.52,0,7); ctx.fillStyle=thermal?rgb(ramp(IRONBOW,lerp(amb,d.Tc,0.3))):hub; ctx.fill();
+  ctx.beginPath(); ctx.arc(0,0,R*0.18,0,7); ctx.fillStyle='#14181d'; ctx.fill();
+  for (let i=0;i<5;i++){ const a=i*Math.PI*2/5; ctx.beginPath(); ctx.arc(Math.cos(a)*R*0.33,Math.sin(a)*R*0.33,R*0.045,0,7); ctx.fillStyle='#22282f'; ctx.fill(); }
+  ctx.restore();
+  ctx.save(); ctx.translate(cx,cy); ctx.rotate(-Math.PI*0.75);
+  const cw=(R-Ri)+R*0.16, chh=R*0.78, x0=Ri-R*0.06;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0,-chh/2,cw,chh,R*0.08) : ctx.rect(x0,-chh/2,cw,chh);
+  ctx.fillStyle=m.caliper; ctx.globalAlpha=0.94; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=1; ctx.stroke();
+  ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(x0+cw*0.25,-chh*0.36,cw*0.5,chh*0.12); ctx.fillRect(x0+cw*0.25,chh*0.24,cw*0.5,chh*0.12);
+  ctx.restore();
+}
+
+/* ---------------- controls ---------------- */
+const P = { amb:28, air:1, bias:0.66 };
+const SL = {
+  geo:[ {id:'discD',label:'Disc diameter',min:240,max:420,step:2,unit:'mm',hint:'Bigger disc = more mass to store heat and more leverage.'},
+        {id:'discT',label:'Disc thickness',min:20,max:42,step:1,unit:'mm',hint:'Thicker disc = more heat storage, more weight.'} ],
+  drive:[ {id:'v0',label:'Start speed',min:40,max:360,step:5,unit:'km/h',hint:'Used by single stop and fade test.'},
+          {id:'I',label:'Braking intensity',min:20,max:100,step:5,unit:'%',hint:'100% = as hard as the tyres allow.'},
+          {id:'amb',label:'Outside temperature',min:-5,max:45,step:1,unit:'°C',hint:'Bengaluru afternoon ≈ 28 °C.',live:true},
+          {id:'air',label:'Cooling airflow',min:25,max:200,step:5,unit:'%',hint:'Brake ducts. 100% = normal car.',live:true},
+          {id:'bias',label:'Front brake bias',min:50,max:80,step:1,unit:'%',hint:'Share of braking done by the front axle.',live:true} ]
+};
+function buildSliders(list, host){
+  host.innerHTML=list.map(s=>`<div class="slider"><div class="slider-top"><label for="${s.id}">${s.label}</label><output id="${s.id}-o" for="${s.id}"></output></div>
+    <input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.step}"><small>${s.hint}</small></div>`).join('');
+  list.forEach(s=>{ const el=$('#'+s.id); el.addEventListener('input',()=>{ showVal(s); if (s.live) readLive(); else scheduleSetup(); }); });
+}
+function showVal(s){ $('#'+s.id+'-o').textContent=`${$('#'+s.id).value} ${s.unit}`; }
+const allSl=[...SL.geo,...SL.drive];
+function setSl(id,v){ const el=$('#'+id); el.value=v; showVal(allSl.find(s=>s.id===id)); }
+function readLive(){ P.amb=+$('#amb').value; P.air=+$('#air').value/100; P.bias=+$('#bias').value/100; }
+
+const carSel=$('#car'), matA=$('#matA'), matB=$('#matB');
+const groups=[...new Set(CARS.map(c=>c.group))];
+carSel.innerHTML=groups.map(g=>`<optgroup label="${g}">${CARS.filter(c=>c.group===g).map(c=>`<option value="${c.id}">${c.name}</option>`).join('')}</optgroup>`).join('');
+const matOpts=Object.entries(MATS).map(([k,m])=>`<option value="${k}">${m.name}</option>`).join('');
+matA.innerHTML=matOpts; matB.innerHTML=matOpts+'<option value="">No comparison</option>';
+buildSliders(SL.geo,$('#sl-geo')); buildSliders(SL.drive,$('#sl-drive'));
+let scnId='lap';
+$('#scnGrid').innerHTML=Object.entries(SCN).map(([k,s])=>`<button type="button" class="scn-btn" data-k="${k}" aria-pressed="false">${s.name}</button>`).join('');
+$('#scnGrid').addEventListener('click',e=>{ const b=e.target.closest('.scn-btn'); if (!b) return; setScenario(b.dataset.k); scheduleSetup(); });
+function setScenario(k){ scnId=k; document.querySelectorAll('.scn-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k))); $('#scnDesc').textContent=SCN[k].desc;
+  if (k==='cold') setSl('amb',4); else if (+$('#amb').value===4) setSl('amb',28); readLive(); }
+
+function applyCar(id, keepMats){
+  const c=carById(id); carSel.value=id;
+  setSl('discD',c.D); setSl('discT',c.t); setSl('bias',Math.round(c.bias*100));
+  const v0el=$('#v0'); v0el.max=Math.round(c.top/5)*5; setSl('v0', c.cls==='f1'?300 : c.cls==='hatch'?120 : Math.min(250,Math.round(c.top*0.75/10)*10));
+  if (!keepMats){ matA.value=c.mat; matB.value = c.mat==='ccm'?'iron':(c.mat==='iron'?'ccm':'ccm'); }
+  readLive();
+  const top=c.top/3.6, maxG=(c.muT*(G+0.6*c.ClA*top*top/c.mass)+0.6*c.CdA*top*top/c.mass)/G;
+  $('#carSpec').innerHTML=`<div><span>Mass (with driver)</span><b>${fmt(c.mass)} kg</b></div><div><span>Power</span><b>${fmt(c.power)} kW</b></div>
+    <div><span>Front discs</span><b>${c.D} × ${c.t} mm</b></div><div><span>Fitted material</span><b>${MATS[c.mat].short}</b></div>
+    <div><span>Top speed</span><b>${fmt(c.top)} km/h</b></div><div><span>Max braking at top speed</span><b>≈ ${fmt(maxG,1)} g</b></div><p>${c.note}</p>`;
+}
+carSel.addEventListener('change',()=>{ applyCar(carSel.value); scheduleSetup(); });
+matA.addEventListener('change',scheduleSetup); matB.addEventListener('change',scheduleSetup);
+
+let setupTimer=null;
+function scheduleSetup(){ clearTimeout(setupTimer); setupTimer=setTimeout(setup,60); }
+function setup(){
+  const c=carById(carSel.value); readLive();
+  sim.setup({ car:c, scnId, matA:matA.value, matB:matB.value||null, v0:+$('#v0').value/3.6, I:+$('#I').value/100,
+    geo:{D:+$('#discD').value, t:+$('#discT').value, vent:c.vent, solid:c.solid, inner:c.inner} });
+  $('#stageTitle').innerHTML=`${c.name} <span>· ${SCN[scnId].name}</span>`;
+  buildDiscPanel('A'); buildDiscPanel('B'); charts.forEach(ch=>ch.legend()); scene.parts=[];
+  if (R3) R3.setCar(c, sim);
+  updateUI(true); draw(0);
+}
+
+/* disc panels */
+function buildDiscPanel(which){
+  const d=sim[which], el=$('#dp'+which);
+  el.hidden=!d; if (!d) return;
+  const m=d.m, span=1300, pct=v=>clamp(v/span*100,0,100);
+  const zones=`linear-gradient(90deg, ${COL.cool} 0%, ${COL.cool} ${pct(m.optLo)}%, ${COL.ok} ${pct(m.optLo)}%, ${COL.ok} ${pct(m.optHi)}%, ${COL.warn} ${pct(m.optHi)}%, ${COL.warn} ${pct(m.tMax)}%, ${COL.crit} ${pct(m.tMax)}%)`;
+  el.innerHTML=`<div class="dp-head"><span class="tag ${which.toLowerCase()}">${which==='A'?'Main':'Compare'}</span><span class="dp-name">${m.name}</span><span class="chips" id="ch${which}"></span></div>
+    <div class="dp-body"><canvas class="disc-cv" id="cv${which}" aria-label="${m.name} disc close-up"></canvas>
+      <dl class="readouts">
+        <dt>Surface</dt><dd id="r${which}s"></dd><dt>Core</dt><dd id="r${which}c"></dd>
+        <dt>Friction μ</dt><dd id="r${which}mu"></dd><dt>Heat in</dt><dd id="r${which}in"></dd>
+        <dt>Heat out</dt><dd id="r${which}out"></dd><dt>Stress</dt><dd id="r${which}st"></dd>
+        <dt>Fatigue used</dt><dd id="r${which}fat"></dd><dt>Heat cycles</dt><dd id="r${which}cy"></dd>
+        <dt>Oxidation loss</dt><dd id="r${which}ox"></dd><dt>Disc mass</dt><dd>${fmt(d.mass,1)} kg</dd></dl></div>
+    <div class="tbar"><div class="tbar-track" style="background:${zones};opacity:.55"></div><span class="tbar-mark core" id="m${which}c"></span><span class="tbar-mark" id="m${which}s"></span>
+      <div class="tbar-scale"><span>0 °C</span><span>cold · working · hot · limit</span><span>1300 °C</span></div></div>`;
+}
+function updDisc(which){
+  const d=sim[which]; if (!d) return; const m=d.m, q=id=>$('#r'+which+id);
+  q('s').textContent=`${fmt(d.Ts)} °C`; q('c').textContent=`${fmt(d.Tc)} °C`; q('mu').textContent=`${fmt(d.mu,2)} (${fmt(d.fade*100)}%)`;
+  q('in').textContent=`${fmt(d.qin/1000)} kW`; q('out').textContent=`${fmt(d.qout/1000,1)} kW`;
+  q('st').textContent=`${fmt(d.sr*100)}% UTS`; q('fat').textContent=`${d.fat<0.01?'<0.01':fmt(d.fat,2)}%`; q('cy').textContent=d.cycles;
+  q('ox').textContent= m.oxOn==null ? 'n/a' : `${fmt(d.ox,4)}%`;
+  $('#m'+which+'s').style.left=clamp(d.Ts/1300*100,0,100)+'%'; $('#m'+which+'c').style.left=clamp(d.Tc/1300*100,0,100)+'%';
+  $('#ch'+which).innerHTML=discStatus(d).map(([t,c])=>`<span class="chip ${c}">${t}</span>`).join('');
+}
+
+/* narrative */
+function narrative(){
+  const A=sim.A, B=sim.B, ph=phaseOf(), kmh=fmt(sim.v*3.6), parts=[];
+  if (ph==='Braking'){ const kw=A.qin/1000; parts.push(`Braking at ${fmt(Math.max(0,-sim.acc/G),2)} g from ${kmh} km/h. Each front disc is absorbing ${fmt(kw)} kW, about ${fmt(kw/2)} electric kettles running at once.`); }
+  else if (ph==='Descending') parts.push(`Holding ${kmh} km/h down a 10% slope. The brakes must soak up the car's falling energy all the time, so temperature climbs until heat out matches the ${fmt(A.qin/1000,1)} kW going in.`);
+  else if (ph==='Accelerating') parts.push(`Accelerating through ${kmh} km/h. No braking now, so air through the vents is pulling ${fmt(A.qout/1000,1)} kW out of each disc.`);
+  else if (ph==='Stopped') parts.push(`Stopped. With no airflow the discs cool slowly, mainly by radiating heat, so a hot disc can take minutes to cool.`);
+  else parts.push(`Cruising at ${kmh} km/h. Air flowing over and through the disc is carrying heat away (${fmt(A.qout/1000,1)} kW per disc).`);
+  const st=discStatus(A)[0][0], T=fmt(A.Ts);
+  const s = { 'In window':`The ${A.m.short.toLowerCase()} disc is at ${T} °C, inside its working window.`,
+    'Cold':`The ${A.m.short.toLowerCase()} disc is cold at ${T} °C, so it only grips at ${fmt(A.fade*100)}% of normal.`,
+    'Hot':`The ${A.m.short.toLowerCase()} disc is hot at ${T} °C, near the top of its window.`,
+    'Fading':`The ${A.m.short.toLowerCase()} disc is fading at ${T} °C: friction has dropped ${fmt((1-A.fade)*100)}%.`,
+    'Over limit':`The ${A.m.short.toLowerCase()} disc is at ${T} °C, beyond what it is designed for.` }[st];
+  parts.push(s);
+  if (B){ const dT=B.Ts-A.Ts; parts.push(`Under the same braking, the ${B.m.short.toLowerCase()} disc is at ${fmt(B.Ts)} °C (${dT>=0?'+':''}${fmt(dT)} °C) with μ ${fmt(B.mu,2)}.`); }
+  return parts.join(' ');
+}
+
+let uiT=0;
+function updateUI(force){
+  $('#hudSpeed').textContent=fmt(sim.v*3.6); const g=-sim.acc/G; $('#hudG').textContent=`${g>=0?'−':'+'}${fmt(Math.abs(g),2)} g`;
+  $('#hudPhase').textContent=phaseOf(); $('#hudBrake').style.width=(sim.b*100)+'%'; $('#hudThr').style.width=(sim.thr*100)+'%';
+  $('#hudClock').textContent=`t = ${fmt(sim.t,1)} s · ${sim.car.name}`;
+  updDisc('A'); updDisc('B');
+  const ls=sim.lastStop; $('#stLast').textContent= ls ? `${fmt(ls.dist)} m · ${fmt(ls.v0*3.6)}→${fmt(ls.v1*3.6)}` : '–';
+  $('#stPeakG').textContent= sim.peakG>0.01 ? `${fmt(sim.peakG,2)} g` : '–';
+  $('#stPeakT').textContent=`${fmt(sim.A.peak)} °C`; $('#stEnergy').textContent=`${fmt(sim.A.E/1e6,2)} MJ`;
+  if (force || performance.now()-uiT>450){ uiT=performance.now(); $('#nowText').textContent=narrative(); }
+  log.render();
+}
+
+/* ---------------- main loop ---------------- */
+let running = !matchMedia('(prefers-reduced-motion: reduce)').matches, tscale=1, last=performance.now(), chartT=0;
+const playBtn=$('#play');
+const ICON_PLAY='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>', ICON_PAUSE='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/></svg>';
+function setPlay(r){ running=r; playBtn.innerHTML=r?ICON_PAUSE+'Pause':ICON_PLAY+'Run'; }
+playBtn.addEventListener('click',()=>setPlay(!running));
+$('#reset').addEventListener('click',()=>{ setup(); setPlay(true); });
+$('#tscale').addEventListener('change',e=>tscale=+e.target.value);
+$('#thermal').addEventListener('click',e=>{ thermal=!thermal; e.currentTarget.setAttribute('aria-pressed',String(thermal)); e.currentTarget.textContent=`Thermal camera: ${thermal?'on':'off'}`; });
+
+function draw(dtVis){
+  if (R3) R3.render(dtVis); else drawScene(dtVis);
+  const spin=sim.v/sim.car.wr*0.05;
+  if (sim.A) drawDisc($('#cvA'),sim.A,sim.wheelAng,spin);
+  if (sim.B) drawDisc($('#cvB'),sim.B,sim.wheelAng,spin);
+}
+function frame(ts){
+  const fdt=Math.min(0.05,(ts-last)/1000); last=ts;
+  if (running){ const total=fdt*tscale, n=Math.max(1,Math.ceil(total/(1/240))), h=total/n;
+    for (let i=0;i<n;i++){ sim.step(h); if (sim.t>=sim.nextSample){ sim.nextSample=sim.t+0.1; sampleCharts(); } } }
+  draw(running?fdt*tscale:0);
+  if (ts-chartT>40){ chartT=ts; charts.forEach(c=>c.draw(sim.t)); updateUI(false); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- routing ---------------- */
+const VIEWS=['simulator','learn','materials','course'];
+function route(){ const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'simulator';
+  VIEWS.forEach(k=>$('#view-'+k).hidden= k!==v);
+  document.querySelectorAll('.nav a').forEach(a=>{ if (a.getAttribute('href')==='#'+v) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
+  if (v==='materials') drawMicro(); window.scrollTo(0,0); }
+addEventListener('hashchange',route);
+document.querySelectorAll('[data-car]').forEach(b=>b.addEventListener('click',()=>{
+  applyCar(b.dataset.car,true); matA.value=b.dataset.mat; matB.value=b.dataset.cmp; setScenario(b.dataset.scn); setup(); setPlay(true); location.hash='#simulator'; }));
+
+/* ---------------- learn: energy widget ---------------- */
+function energy(){ const m=+$('#keCar').value, v=+$('#keV').value/3.6, E=0.5*m*v*v, Ed=E*0.65/2;
+  $('#keVo').textContent=`${$('#keV').value} km/h`; $('#keE').textContent=`${fmt(E/1e6,2)} MJ`; $('#keK').textContent=`${fmt(E/335000,1)} kettles`;
+  $('#keD').textContent=`${fmt(Ed/1e6,2)} MJ`; const hrs=E/60/3600; $('#keB').textContent= hrs>=1?`${fmt(hrs,1)} hours`:`${fmt(hrs*60)} minutes`;
+  $('#keTi').textContent=`+${fmt(Ed/(11*520))} °C`; $('#keTc').textContent=`+${fmt(Ed/(4.5*900))} °C`; }
+$('#keCar').addEventListener('change',energy); $('#keV').addEventListener('input',energy); energy();
+
+/* ---------------- materials: property table + microstructures ---------------- */
+const PROPS=[
+  ['Density','Lower = lighter disc, less unsprung mass','g/cm³',[7.2,2.45,1.8],1,false],
+  ['Specific heat','Heat stored per kg per °C','J/kg·K',[520,900,1100],0,true],
+  ['Thermal conductivity','How fast heat spreads into the core','W/m·K',[50,35,60],0,true],
+  ['Max working temperature','Where friction starts to fall away','°C',[700,1000,1200],0,true],
+  ['Thermal expansion','Lower = less thermal stress and cracking','×10⁻⁶/K',[11,2.8,1.2],1,false],
+  ['Friction when cold (20 °C)','Bite before the disc warms up','μ',[muAt(MATS.iron,20),muAt(MATS.ccm,20),muAt(MATS.cc,20)],2,true],
+  ['Friction in working window','Peak grip once warm','μ',[0.42,0.43,0.57],2,true]
+];
+$('#propTable tbody').innerHTML=PROPS.map(([n,why,u,vals,dp,hi])=>{ const mx=Math.max(...vals), cols=[COL.muted,COL.heat,COL.violet];
+  return `<tr><td><b>${n}</b><br><span class="hint">${u}</span></td><td class="hint">${why}</td>${vals.map((v,i)=>`<td class="num">${fmt(v,dp)}<div class="bar" style="width:${Math.max(4,v/mx*100)}%;background:${cols[i]}"></div></td>`).join('')}</tr>`; }).join('');
+let microDone=false;
+function drawMicro(){ if (microDone) return; microDone=true;
+  const ctxOf=id=>{ const c=$('#'+id); return [c.getContext('2d'),c.width,c.height]; };
+  { const [x,w,h]=ctxOf('ms-iron'), r=seeded(11); x.fillStyle='#b9b2a2'; x.fillRect(0,0,w,h);
+    for (let i=0;i<70;i++){ const cx=r()*w, cy=r()*h, a=r()*Math.PI, L=30+r()*40; x.strokeStyle='rgba(70,62,50,0.45)'; x.lineWidth=1.2;
+      for (let k=-6;k<=6;k++){ const ox=Math.cos(a+Math.PI/2)*k*3.2, oy=Math.sin(a+Math.PI/2)*k*3.2; x.beginPath(); x.moveTo(cx+ox-Math.cos(a)*L/2,cy+oy-Math.sin(a)*L/2); x.lineTo(cx+ox+Math.cos(a)*L/2,cy+oy+Math.sin(a)*L/2); x.stroke(); } }
+    for (let i=0;i<34;i++){ const sx=r()*w, sy=r()*h, a=r()*Math.PI*2, L=40+r()*90; x.strokeStyle='#17140f'; x.lineWidth=2+r()*3; x.lineCap='round';
+      x.beginPath(); x.moveTo(sx,sy); x.quadraticCurveTo(sx+Math.cos(a)*L/2+(r()-.5)*40, sy+Math.sin(a)*L/2+(r()-.5)*40, sx+Math.cos(a)*L, sy+Math.sin(a)*L); x.stroke(); }
+    scaleBar(x,w,h,'#17140f'); }
+  { const [x,w,h]=ctxOf('ms-ccm'), r=seeded(23); x.fillStyle='#868f93'; x.fillRect(0,0,w,h);
+    for (let i=0;i<9;i++){ const cx=r()*w, cy=r()*h, a=r()*Math.PI, lw=60+r()*80, lh=26+r()*30;
+      x.save(); x.translate(cx,cy); x.rotate(a); x.fillStyle='#2b2d31'; x.beginPath(); x.ellipse(0,0,lw,lh,0,0,7); x.fill();
+      x.strokeStyle='rgba(120,128,136,0.35)'; x.lineWidth=1; for (let k=-lh;k<lh;k+=4){ x.beginPath(); x.moveTo(-lw*0.9,k); x.lineTo(lw*0.9,k); x.stroke(); } x.restore(); }
+    for (let i=0;i<6;i++){ const cx=r()*w, cy=r()*h; for (let k=0;k<60;k++){ const a=r()*Math.PI*2, d=r()*26; x.fillStyle='#16181b'; x.beginPath(); x.arc(cx+Math.cos(a)*d,cy+Math.sin(a)*d,2.4,0,7); x.fill(); } }
+    for (let i=0;i<26;i++){ x.fillStyle='#e2e6e8'; x.beginPath(); x.ellipse(r()*w,r()*h,3+r()*8,2+r()*5,r()*3,0,7); x.fill(); }
+    for (let i=0;i<30;i++){ x.fillStyle='#0b0c0e'; x.beginPath(); x.arc(r()*w,r()*h,1+r()*2,0,7); x.fill(); }
+    scaleBar(x,w,h,'#0b0c0e'); }
+  { const [x,w,h]=ctxOf('ms-cc'), r=seeded(41); x.fillStyle='#2a2c30'; x.fillRect(0,0,w,h);
+    for (let y=0,band=0;y<h;y+=36,band++){ if (band%2===0){ x.strokeStyle='#4b5058'; x.lineWidth=1.4; for (let k=0;k<12;k++){ const yy=y+k*3; x.beginPath(); x.moveTo(0,yy+Math.sin(k)*1.5); x.lineTo(w,yy+Math.cos(k)*1.5); x.stroke(); } }
+      else { for (let k=0;k<160;k++){ x.fillStyle='#41454c'; x.beginPath(); x.arc(r()*w,y+r()*34,2.2,0,7); x.fill(); } } }
+    for (let i=0;i<22;i++){ x.fillStyle='#08090a'; x.beginPath(); x.ellipse(r()*w,r()*h,3+r()*10,1.5+r()*3,0,0,7); x.fill(); }
+    scaleBar(x,w,h,'#d8dde0'); }
+}
+function scaleBar(x,w,h,c){ x.fillStyle=c; x.fillRect(w-120,h-26,90,5); x.font='600 16px "IBM Plex Mono", monospace'; x.fillText('50 µm',w-118,h-34); }
+
+/* ---------------- 3D renderer (Three.js r160) ---------------- */
+let R3=null;
+async function init3D(){
+  const T=await import('three');
+  const X=Object.assign({}, ...(await Promise.all([
+    import('three/addons/controls/OrbitControls.js'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/environments/RoomEnvironment.js'),
+    import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'),
+    import('three/addons/postprocessing/UnrealBloomPass.js'), import('three/addons/postprocessing/OutputPass.js') ])));
+  return build3D(T,X);
+}
+function build3D(T,X){
+  const host=$('#scene3d');
+  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.toneMapping=T.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=T.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement);
+  const scene=new T.Scene();
+  const pmrem=new T.PMREMGenerator(renderer);
+  scene.environment=pmrem.fromScene(new X.RoomEnvironment(),0.04).texture;
+
+  const mk=(w,h,fn)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; fn(c.getContext('2d'),w,h); return c; };
+  const tex=(c,rx,ry,srgb=true)=>{ const t=new T.CanvasTexture(c); if (srgb) t.colorSpace=T.SRGBColorSpace; t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); if (rx){ t.wrapS=t.wrapT=T.RepeatWrapping; t.repeat.set(rx,ry); } return t; };
+  const noise=(x,w,h,base,amp,seed)=>{ const r=seeded(seed), img=x.createImageData(w,h), b=hex2rgb(base); for (let i=0;i<w*h;i++){ const n=(r()-0.5)*amp; img.data[i*4]=b[0]+n; img.data[i*4+1]=b[1]+n; img.data[i*4+2]=b[2]+n; img.data[i*4+3]=255; } x.putImageData(img,0,0); };
+
+  // sky: dusk gradient
+  scene.background=tex(mk(4,512,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'#08111c'); g.addColorStop(0.45,'#1d3047'); g.addColorStop(0.62,'#4b5a6c'); g.addColorStop(0.7,'#c98a5a'); g.addColorStop(0.74,'#2a333d'); g.addColorStop(1,'#14191f'); x.fillStyle=g; x.fillRect(0,0,w,h); }));
+  scene.fog=new T.Fog(0x2a3441,90,360);
+
+  const camera=new T.PerspectiveCamera(30,2,0.1,900);
+  scene.add(new T.HemisphereLight(0xbcd2ea,0x2a2218,0.55));
+  const sun=new T.DirectionalLight(0xffd2a0,2.2); sun.position.set(-7,8,9); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-7,right:7,top:5,bottom:-5,near:1,far:40}); sun.shadow.bias=-0.0003; sun.shadow.normalBias=0.02; scene.add(sun,sun.target);
+  const back=new T.DirectionalLight(0x8fb8ff,1.0); back.position.set(7,5,-9); scene.add(back);
+
+  const composer=new X.EffectComposer(renderer);
+  composer.addPass(new X.RenderPass(scene,camera));
+  const bloom=new X.UnrealBloomPass(new T.Vector2(512,256),0.55,0.5,1.6); composer.addPass(bloom);
+  composer.addPass(new X.OutputPass());
+  const controls=new X.OrbitControls(camera,renderer.domElement); controls.enabled=false; controls.enableDamping=true; controls.target.set(0,0.6,0); controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=2.5; controls.maxDistance=25;
+
+  /* ---- track world ---- */
+  const movers=[], SPAN=360; const wrap=x=>((x+SPAN/2)%SPAN+SPAN)%SPAN-SPAN/2;
+  const asphaltTex=tex(mk(512,512,(x,w,h)=>{ noise(x,w,h,'#34383d',38,3); const r=seeded(9);
+    for (let i=0;i<4000;i++){ x.fillStyle=r()<0.5?'rgba(255,255,255,0.06)':'rgba(0,0,0,0.12)'; x.fillRect(r()*w,r()*h,1+r()*2,1+r()*2); }
+    const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0.32,'rgba(0,0,0,0)'); g.addColorStop(0.5,'rgba(10,10,12,0.35)'); g.addColorStop(0.68,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); }),50,1);
+  const track=new T.Mesh(new T.PlaneGeometry(400,16),new T.MeshStandardMaterial({map:asphaltTex,roughness:0.88,metalness:0})); track.rotation.x=-Math.PI/2; track.receiveShadow=true; scene.add(track);
+  const grassTex=tex(mk(256,256,(x,w,h)=>noise(x,w,h,'#2c3a24',30,5)),120,60);
+  const grass=new T.Mesh(new T.PlaneGeometry(400,200),new T.MeshStandardMaterial({map:grassTex,roughness:1})); grass.rotation.x=-Math.PI/2; grass.position.y=-0.02; grass.receiveShadow=true; scene.add(grass);
+  const kerbTex=tex(mk(256,32,(x,w,h)=>{ x.fillStyle='#a8302b'; x.fillRect(0,0,w/2,h); x.fillStyle='#b9bec3'; x.fillRect(w/2,0,w/2,h); x.fillStyle='rgba(0,0,0,0.15)'; x.fillRect(0,h-4,w,4); }),200,1);
+  [8.45,-8.45].forEach(z=>{ const k=new T.Mesh(new T.PlaneGeometry(400,1.1),new T.MeshStandardMaterial({map:kerbTex,roughness:0.6})); k.rotation.x=-Math.PI/2; k.position.set(0,0.012,z); k.receiveShadow=true; scene.add(k); });
+  [7.75,-7.75].forEach(z=>{ const l=new T.Mesh(new T.PlaneGeometry(400,0.16),new T.MeshStandardMaterial({color:0xa9afb5,roughness:0.8})); l.rotation.x=-Math.PI/2; l.position.set(0,0.011,z); scene.add(l); });
+  const dashTex=tex(mk(128,8,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#a9afb5'; x.fillRect(0,0,w*0.5,h); }),100,1);
+  const dash=new T.Mesh(new T.PlaneGeometry(400,0.14),new T.MeshStandardMaterial({map:dashTex,transparent:true,alphaTest:0.5,roughness:0.7})); dash.rotation.x=-Math.PI/2; dash.position.set(0,0.011,3.2); scene.add(dash);
+  const wallTex=tex(mk(256,64,(x,w,h)=>{ for (let i=0;i<8;i++){ x.fillStyle=i%2?'#d8dce0':'#b8352e'; x.fillRect(i*w/8,0,w/8,h); } x.fillStyle='rgba(0,0,0,0.25)'; x.fillRect(0,h-6,w,6); }),100,1);
+  const wall=new T.Mesh(new T.BoxGeometry(400,1.0,0.35),new T.MeshStandardMaterial({map:wallTex,roughness:0.75})); wall.position.set(0,0.5,-11.5); scene.add(wall);
+  const fenceTex=tex(mk(64,64,(x,w,h)=>{ x.clearRect(0,0,w,h); x.strokeStyle='rgba(200,210,220,0.9)'; x.lineWidth=2; x.beginPath(); x.moveTo(0,0); x.lineTo(w,h); x.moveTo(w,0); x.lineTo(0,h); x.stroke(); }),220,2.5);
+  const fence=new T.Mesh(new T.PlaneGeometry(400,3),new T.MeshStandardMaterial({map:fenceTex,transparent:true,alphaTest:0.4,side:T.DoubleSide,metalness:0.6,roughness:0.4})); fence.position.set(0,2.5,-11.6); scene.add(fence);
+  const scrollTex=[[asphaltTex,1/8],[grassTex,120/400],[kerbTex,1/2],[dashTex,1/4],[wallTex,1/4],[fenceTex,220/400]];
+  const postMat=new T.MeshStandardMaterial({color:0x5b6670,metalness:0.7,roughness:0.4}), postGeo=new T.BoxGeometry(0.08,3.2,0.08);
+  for (let i=0;i<90;i++){ const p=new T.Mesh(postGeo,postMat); p.position.set(0,2.6,-11.6); scene.add(p); movers.push({o:p,b:-SPAN/2+i*4}); }
+  const crowdTex=tex(mk(512,128,(x,w,h)=>{ x.fillStyle='#1a2029'; x.fillRect(0,0,w,h); const r=seeded(17), cols=['#c9473c','#e0c35a','#e8ecef','#4a7fc1','#58a36a','#d97a2b','#9aa4ae'];
+    for (let i=0;i<5200;i++){ x.fillStyle=cols[Math.floor(r()*cols.length)]; x.globalAlpha=0.25+r()*0.35; x.fillRect(r()*w,r()*h,2,3); } x.globalAlpha=1; for (let y=0;y<h;y+=16){ x.fillStyle='rgba(0,0,0,0.35)'; x.fillRect(0,y,w,3); } }),1,1);
+  const standMat=new T.MeshStandardMaterial({map:crowdTex,roughness:0.9}), roofMat=new T.MeshStandardMaterial({color:0x2b3540,metalness:0.4,roughness:0.6}), frameMat=new T.MeshStandardMaterial({color:0x3a4652,roughness:0.7});
+  for (let i=0;i<6;i++){ const g=new T.Group();
+    const face=new T.Mesh(new T.PlaneGeometry(52,9),standMat); face.rotation.x=-0.55; face.position.set(0,5.2,-40); g.add(face);
+    const roof=new T.Mesh(new T.BoxGeometry(54,0.4,10),roofMat); roof.position.set(0,11.5,-42); g.add(roof);
+    for (const px of [-26,-9,9,26]){ const c=new T.Mesh(new T.BoxGeometry(0.4,11.5,0.4),frameMat); c.position.set(px,5.75,-36.5); g.add(c); }
+    const base=new T.Mesh(new T.BoxGeometry(54,1.6,6),frameMat); base.position.set(0,0.8,-37); g.add(base);
+    scene.add(g); movers.push({o:g,b:-SPAN/2+i*60}); }
+  const towerMat=new T.MeshStandardMaterial({color:0x4b5661,metalness:0.6,roughness:0.5}), lampMat=new T.MeshStandardMaterial({color:0xffffff,emissive:0xfff1d6,emissiveIntensity:3});
+  for (let i=0;i<6;i++){ const g=new T.Group(); const m=new T.Mesh(new T.CylinderGeometry(0.18,0.28,22,10),towerMat); m.position.y=11; g.add(m);
+    const head=new T.Mesh(new T.BoxGeometry(3,1.2,0.4),lampMat); head.position.set(0,22,0.3); g.add(head); g.position.z=-16; scene.add(g); movers.push({o:g,b:-SPAN/2+i*60+30}); }
+  const treeMat=new T.MeshStandardMaterial({color:0x1f2b22,roughness:1}), treeGeo=new T.ConeGeometry(2.4,9,8);
+  for (let i=0;i<40;i++){ const r=seeded(100+i); const t=new T.Mesh(treeGeo,treeMat); t.position.set(0,4.5,-42-r()*25); t.scale.setScalar(0.7+r()*0.8); scene.add(t); movers.push({o:t,b:-SPAN/2+i*9+r()*5}); }
+
+  /* ---- materials ---- */
+  const M={
+    paint:new T.MeshPhysicalMaterial({color:0xc4232b,metalness:0.55,roughness:0.3,clearcoat:1,clearcoatRoughness:0.03,envMapIntensity:1.2}),
+    accent:new T.MeshPhysicalMaterial({color:0xffffff,metalness:0.4,roughness:0.35,clearcoat:1,clearcoatRoughness:0.05}),
+    glass:new T.MeshPhysicalMaterial({color:0x06090d,metalness:0.2,roughness:0.03,clearcoat:1,envMapIntensity:1.6}),
+    carbon:new T.MeshPhysicalMaterial({color:0x17191d,metalness:0.35,roughness:0.42,clearcoat:0.8,clearcoatRoughness:0.15}),
+    black:new T.MeshStandardMaterial({color:0x0b0c0e,roughness:0.75}),
+    rubber:new T.MeshStandardMaterial({color:0x121315,roughness:0.92,side:T.DoubleSide}),
+    rim:new T.MeshStandardMaterial({color:0xc9cdd3,metalness:1,roughness:0.22,side:T.DoubleSide}),
+    rimDark:new T.MeshStandardMaterial({color:0x24282d,metalness:0.8,roughness:0.35,side:T.DoubleSide}),
+    chrome:new T.MeshStandardMaterial({color:0xe6e6e6,metalness:1,roughness:0.1}),
+    hat:new T.MeshStandardMaterial({color:0x8a9098,metalness:0.9,roughness:0.35}),
+    head:new T.MeshStandardMaterial({color:0xffffff,emissive:0xe4ecff,emissiveIntensity:2.5}),
+    tail:new T.MeshStandardMaterial({color:0x2a0000,emissive:0xff1a0a,emissiveIntensity:1}),
+    helmet:new T.MeshPhysicalMaterial({color:0xf2d23a,roughness:0.25,clearcoat:1}),
+    caliper:new T.MeshPhysicalMaterial({color:0xe3b51c,roughness:0.35,clearcoat:1})
+  };
+  const glowTex=tex(mk(128,128,(x,w,h)=>{ const g=x.createRadialGradient(64,64,0,64,64,64); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.35,'rgba(255,255,255,0.45)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); }));
+  const discTexCache={};
+  function discTextures(key){ if (discTexCache[key]) return discTexCache[key]; const m=MATS[key], S=512, c=S/2, R=S/2, Ri=R*0.6, r=seeded(5);
+    const holes=m.pattern==='cc'?null:{arms:m.pattern==='ccm'?18:14,per:3};
+    const draw=(x,emis)=>{ x.clearRect(0,0,S,S); x.beginPath(); x.arc(c,c,R,0,Math.PI*2); x.arc(c,c,Ri*0.9,0,Math.PI*2,true);
+      if (emis){ const g=x.createRadialGradient(c,c,Ri,c,c,R); g.addColorStop(0,'#777'); g.addColorStop(0.5,'#fff'); g.addColorStop(1,'#ccc'); x.fillStyle=g; x.fill(); }
+      else { x.fillStyle=m.base; x.fill(); for (let i=0;i<9000;i++){ const a=r()*Math.PI*2, rr=Ri+r()*(R-Ri); x.fillStyle= m.pattern==='iron' ? `rgba(255,255,255,${r()*0.07})` : `rgba(${r()<0.5?255:0},${r()<0.5?255:0},${r()<0.5?255:0},${r()*0.08})`; x.fillRect(c+Math.cos(a)*rr,c+Math.sin(a)*rr,1.5,1.5); }
+        x.strokeStyle='rgba(255,255,255,0.05)'; for (let k=1;k<9;k++){ x.beginPath(); x.arc(c,c,lerp(Ri,R,k/9),0,Math.PI*2); x.stroke(); } }
+      if (holes){ x.fillStyle='#000'; for (let i=0;i<holes.arms;i++) for (let j=0;j<holes.per;j++){ const t=(j+0.5)/holes.per, rr=lerp(Ri,R,0.16+t*0.68), a=i*Math.PI*2/holes.arms+t*0.24; x.beginPath(); x.arc(c+Math.cos(a)*rr,c+Math.sin(a)*rr,R*0.024,0,Math.PI*2); x.fill(); } }
+      else if (!emis){ x.strokeStyle='rgba(0,0,0,0.35)'; x.lineWidth=2; for (let i=0;i<48;i++){ const a=i*Math.PI*2/48; x.beginPath(); x.moveTo(c+Math.cos(a)*Ri,c+Math.sin(a)*Ri); x.lineTo(c+Math.cos(a+0.05)*R,c+Math.sin(a+0.05)*R); x.stroke(); } } };
+    const map=tex(mk(S,S,x=>draw(x,false))), em=tex(mk(S,S,x=>draw(x,true)));
+    return discTexCache[key]={map,em}; }
+
+  /* ---- geometry helpers ---- */
+  const V2=p=>new T.Vector2(p[0],p[1]);
+  function shapeOf(top,bottom){ const s=new T.Shape(); s.moveTo(top[0][0],top[0][1]); s.splineThru(top.slice(1).map(V2)); bottom(s); s.closePath(); return s; }
+  function polyShape(pts){ const s=new T.Shape(); s.moveTo(...pts[0]); pts.slice(1).forEach(p=>s.lineTo(...p)); s.closePath(); return s; }
+  function ext(shape,width,bt,bs,mat,segs=6){ const d=Math.max(0.005,width-2*bt); const g=new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:bt>0,bevelThickness:bt,bevelSize:bs,bevelSegments:segs,curveSegments:48,steps:1}); g.translate(0,0,-d/2); const m=new T.Mesh(g,mat); m.castShadow=true; m.receiveShadow=true; return m; }
+  function box(sx,sy,sz,mat,x,y,z,rz=0){ const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat); m.position.set(x,y,z); m.rotation.z=rz; m.castShadow=true; return m; }
+  function rod(a,b,r,mat){ const A=new T.Vector3(...a), B=new T.Vector3(...b), len=A.distanceTo(B); const m=new T.Mesh(new T.CylinderGeometry(r,r,len,8),mat); m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.clone().sub(A).normalize()); m.castShadow=true; return m; }
+  const arches=(frontPt,rearPt,yb,fx,rx,Ra,rc)=>s=>{ s.lineTo(frontPt[0]-0.05,yb); s.lineTo(fx+Ra,yb); s.lineTo(fx+Ra,rc); s.absarc(fx,rc,Ra,0,Math.PI,false); s.lineTo(fx-Ra,yb);
+    s.lineTo(rx+Ra,yb); s.lineTo(rx+Ra,rc); s.absarc(rx,rc,Ra,0,Math.PI,false); s.lineTo(rx-Ra,yb); s.lineTo(rearPt[0]+0.05,yb); };
+
+  /* ---- car bodies (original designs, built from simple shapes) ---- */
+  function buildRoad(car,race){
+    const g=new T.Group(), fx=1.38, rx=-1.32, r=0.35;
+    const paint = race ? M.accent : M.paint;
+    const top=[[-2.35,0.34],[-2.38,0.56],[-2.31,0.76],[-2.06,0.88],[-1.45,0.9],[-0.6,0.84],[0.55,0.79],[1.3,0.67],[1.95,0.53],[2.3,0.41],[2.37,0.3]];
+    const lower=ext(shapeOf(top,arches(top[top.length-1],top[0],0.14,fx,rx,0.42,r)),1.98,0.15,0.035,paint); g.add(lower);
+    const cab=shapeOf([[-1.55,0.84],[-1.45,0.9],[-0.9,1.07],[-0.35,1.17],[0.15,1.16],[0.55,0.97],[0.88,0.78]],s=>{ s.lineTo(0.6,0.74); s.lineTo(-1.55,0.78); });
+    g.add(ext(cab,1.6,0.22,0.03,M.glass));
+    const roof=shapeOf([[-0.95,1.04],[-0.6,1.12],[-0.2,1.175],[0.2,1.165],[0.32,1.12]],s=>{ s.lineTo(0.2,1.115); s.lineTo(-0.6,1.075); s.lineTo(-0.95,1.0); });
+    g.add(ext(roof,1.3,0.2,0.012,paint));
+    if (race){ const stripe=lower.clone(); stripe.material=M.paint; stripe.scale.set(1.003,1.012,0.2); g.add(stripe); const s2=g.children[2].clone(); s2.material=M.paint; s2.scale.set(1.002,1.01,0.28); g.add(s2); }
+    [1,-1].forEach(sd=>{ const intake=ext(polyShape([[-0.84,0.46],[-0.42,0.72],[-0.36,0.52],[-0.6,0.4]]),0.04,0,0,M.black); intake.position.z=sd*0.985;
+      g.add(box(2.0,0.1,0.03,M.carbon,0.05,0.2,sd*0.975)); g.add(intake);
+      const hl=ext(polyShape([[1.72,0.62],[2.14,0.5],[2.18,0.46],[1.76,0.56]]),0.36,0.02,0.005,M.head); hl.position.z=sd*0.6; g.add(hl);
+      g.add(box(0.02,0.05,0.5,M.tail,-2.385,0.74,sd*0.52)); });
+    g.add(ext(polyShape([[2.18,0.2],[2.4,0.2],[2.39,0.37],[2.26,0.41]]),1.5,0.02,0.01,M.black));
+    g.add(box(0.5,0.16,1.45,M.carbon,-2.18,0.22,0));
+    for (let i=-2;i<=2;i++) g.add(box(0.4,0.14,0.012,M.black,-2.2,0.23,i*0.28));
+    [0.22,-0.22].forEach(z=>{ const e=new T.Mesh(new T.CylinderGeometry(0.055,0.055,0.12,20),M.chrome); e.rotation.z=Math.PI/2; e.position.set(-2.4,0.36,z); g.add(e); });
+    g.add(box(4.2,0.06,1.7,M.black,0,0.15,0));
+    [0.55,-0.55].forEach(z=>g.add(box(0.5,0.015,0.18,M.black,1.15,0.705,z,-0.2)));
+    if (race){ g.add(box(0.36,0.025,1.95,M.carbon,2.3,0.14,0));
+      const wing=ext(polyShape([[-2.62,1.22],[-2.05,1.29],[-2.0,1.315],[-2.55,1.28]]),1.85,0,0,M.carbon); g.add(wing);
+      [0.93,-0.93].forEach(z=>g.add(box(0.62,0.34,0.015,M.carbon,-2.3,1.19,z)));
+      [0.32,-0.32].forEach(z=>g.add(box(0.07,0.38,0.025,M.carbon,-2.15,1.06,z,0.2)));
+      g.add(box(0.7,0.015,0.6,M.black,0.0,1.17,0)); }
+    return {group:g, base:4.7, fx, rx, rF:r, rR:r, wF:0.27, wR:race?0.33:0.31, trackF:0.85, trackR:0.84, rim:0.74};
+  }
+  function buildHatch(car){
+    const g=new T.Group(), fx=1.3, rx=-1.3, r=0.31;
+    const top=[[-2.05,0.38],[-2.09,0.9],[-2.0,1.0],[-0.6,1.02],[0.9,1.0],[1.6,0.9],[2.0,0.77],[2.07,0.42]];
+    g.add(ext(shapeOf(top,arches(top[top.length-1],top[0],0.18,fx,rx,0.37,r)),1.75,0.2,0.04,M.paint));
+    g.add(ext(shapeOf([[-2.02,0.96],[-1.85,1.38],[-1.5,1.47],[0.2,1.46],[0.95,0.98]],s=>{ s.lineTo(-2.02,0.94); }),1.56,0.22,0.03,M.glass));
+    g.add(ext(shapeOf([[-1.75,1.4],[-1.45,1.48],[0.1,1.475],[0.25,1.44]],s=>{ s.lineTo(0.1,1.43); s.lineTo(-1.6,1.42); }),1.3,0.18,0.01,M.paint));
+    [1,-1].forEach(sd=>{ g.add(box(0.05,0.12,0.32,M.head,2.06,0.72,sd*0.6)); g.add(box(0.03,0.16,0.28,M.tail,-2.09,0.9,sd*0.66)); g.add(box(0.16,0.1,0.12,M.paint,0.85,1.05,sd*0.93)); });
+    g.add(box(0.05,0.18,1.2,M.black,2.07,0.45,0)); g.add(box(3.6,0.06,1.5,M.black,0,0.2,0));
+    return {group:g, base:4.1, fx, rx, rF:r, rR:r, wF:0.22, wR:0.22, trackF:0.76, trackR:0.76, rim:0.68};
+  }
+  function buildF1(car){
+    const g=new T.Group(), fx=1.82, rx=-1.78, r=0.36;
+    g.add(box(3.5,0.04,1.45,M.carbon,-0.25,0.06,0));
+    g.add(ext(shapeOf([[-0.5,0.2],[-0.5,0.6],[0.0,0.67],[0.55,0.66],[1.4,0.5],[2.3,0.3],[2.85,0.2],[2.92,0.14]],s=>{ s.lineTo(2.85,0.1); s.lineTo(-0.5,0.1); }),0.64,0.19,0.02,M.paint));
+    g.add(ext(shapeOf([[0.32,0.6],[0.12,0.98],[-0.15,1.0],[-0.7,0.82],[-1.6,0.55],[-2.25,0.38]],s=>{ s.lineTo(-2.25,0.24); s.lineTo(0.32,0.24); }),0.58,0.22,0.02,M.paint));
+    g.add(ext(shapeOf([[0.78,0.18],[0.74,0.52],[0.42,0.6],[-0.5,0.55],[-1.3,0.38],[-1.78,0.22]],s=>{ s.lineTo(-1.78,0.12); s.lineTo(0.78,0.12); }),1.42,0.3,0.03,M.paint));
+    [0.56,-0.56].forEach(z=>g.add(box(0.05,0.26,0.24,M.black,0.79,0.4,z)));
+    g.add(box(0.7,0.05,0.4,M.black,0.22,0.67,0));
+    const helmet=new T.Mesh(new T.SphereGeometry(0.125,24,16),M.helmet); helmet.position.set(0.02,0.79,0); helmet.castShadow=true; g.add(helmet);
+    g.add(box(0.08,0.05,0.2,M.black,0.13,0.8,0));
+    const halo=new T.Mesh(new T.TorusGeometry(0.3,0.026,10,48,Math.PI),M.carbon);
+    const haloG=new T.Group(); halo.rotation.set(Math.PI/2,0,0); haloG.add(halo); haloG.rotation.y=Math.PI/2; haloG.scale.set(1,1,1.35); haloG.position.set(0.05,0.86,0); g.add(haloG);
+    g.add(rod([0.45,0.86,0],[0.6,0.66,0],0.025,M.carbon));
+    g.add(box(0.48,0.022,1.98,M.carbon,2.88,0.1,0)); g.add(box(0.32,0.016,1.9,M.paint,2.72,0.17,0,0.28)); g.add(box(0.22,0.012,1.85,M.carbon,2.6,0.22,0,0.5));
+    [0.99,-0.99].forEach(z=>g.add(box(0.55,0.2,0.015,M.carbon,2.8,0.16,z)));
+    g.add(box(0.34,0.03,1.0,M.carbon,-2.36,0.88,0)); g.add(box(0.24,0.02,1.0,M.paint,-2.2,0.98,0,0.42));
+    [0.5,-0.5].forEach(z=>g.add(box(0.62,0.62,0.016,M.carbon,-2.3,0.7,z)));
+    g.add(box(0.26,0.02,0.9,M.carbon,-2.3,0.42,0)); g.add(box(0.05,0.42,0.03,M.carbon,-2.2,0.62,0));
+    g.add(box(0.12,0.02,0.3,M.tail,-2.47,0.42,0));
+    [1,-1].forEach(sd=>{ g.add(rod([1.5,0.28,sd*0.2],[fx,0.32,sd*0.66],0.018,M.carbon)); g.add(rod([1.45,0.46,sd*0.2],[fx,0.44,sd*0.64],0.018,M.carbon));
+      g.add(rod([1.2,0.4,sd*0.25],[fx-0.02,0.36,sd*0.64],0.016,M.carbon));
+      g.add(rod([-1.3,0.26,sd*0.35],[rx,0.32,sd*0.6],0.018,M.carbon)); g.add(rod([-1.35,0.48,sd*0.3],[rx,0.46,sd*0.6],0.018,M.carbon));
+      g.add(box(0.1,0.05,0.07,M.paint,0.55,0.74,sd*0.38)); });
+    const rimR = car.id==='f1-2026' ? 0.66 : 0.48;
+    return {group:g, base:5.6, fx, rx, rF:r, rR:r, wF:0.37, wR:0.41, trackF:0.8, trackR:0.78, rim:rimR};
+  }
+
+  /* ---- wheel corner ---- */
+  function corner(o){
+    const anchor=new T.Group(), spin=new T.Group(), tr=new T.Group(); anchor.add(spin); spin.add(tr);
+    const hw=o.w/2, ri=o.r*o.rim, ro=o.r;
+    const prof=[[ri,-hw],[ro-0.03,-hw],[ro-0.008,-hw+0.025],[ro,-hw+0.06],[ro,hw-0.06],[ro-0.008,hw-0.025],[ro-0.03,hw],[ri,hw]].map(V2);
+    const tire=new T.Mesh(new T.LatheGeometry(prof,64),M.rubber); tire.rotation.x=Math.PI/2; tire.castShadow=true; tr.add(tire);
+    const rimM=o.cls==='f1'?M.rimDark:M.rim;
+    const barrel=new T.Mesh(new T.CylinderGeometry(ri,ri,o.w*0.94,48,1,true),M.rimDark); barrel.rotation.x=Math.PI/2; tr.add(barrel);
+    const lip=new T.Mesh(new T.TorusGeometry(ri,0.012,8,64),rimM); lip.position.z=hw-0.02; tr.add(lip);
+    const n=o.cls==='f1'?10:5, pair=o.cls==='f1'?[0]:[-0.11,0.11];
+    for (let i=0;i<n;i++) for (const d of pair){ const a=i*Math.PI*2/n+d, L=ri-0.075; const sp=new T.Mesh(new T.BoxGeometry(L,o.cls==='f1'?0.022:0.034,0.035),rimM);
+      sp.position.set(Math.cos(a)*(0.07+L/2),Math.sin(a)*(0.07+L/2),hw-0.05); sp.rotation.z=a; tr.add(sp); }
+    const hub=new T.Mesh(new T.CylinderGeometry(0.075,0.075,0.07,24),rimM); hub.rotation.x=Math.PI/2; hub.position.z=hw-0.05; tr.add(hub);
+    const nut=new T.Mesh(new T.CylinderGeometry(0.035,0.035,0.08,6),M.chrome); nut.rotation.x=Math.PI/2; nut.position.z=hw-0.03; tr.add(nut);
+    // disc
+    const dR=Math.min(o.discR,ri*0.93), dIn=dR*0.6, t=o.discT;
+    const disc=new T.Group(); spin.add(disc);
+    const faceA=new T.Mesh(new T.RingGeometry(dIn*0.9,dR,72,1),o.mat); faceA.position.z=t/2;
+    const faceB=faceA.clone(); faceB.rotation.y=Math.PI; faceB.position.z=-t/2;
+    const edge=new T.Mesh(new T.CylinderGeometry(dR,dR,t,72,1,true),o.edgeMat); edge.rotation.x=Math.PI/2;
+    const hat=new T.Mesh(new T.CylinderGeometry(dIn*0.92,dIn*0.92,t+0.05,40),M.hat); hat.rotation.x=Math.PI/2; hat.position.z=0.01;
+    disc.add(faceA,faceB,edge,hat); disc.children.forEach(c=>c.castShadow=true);
+    const cs=new T.Shape(); const a0=Math.PI*0.56, a1=Math.PI*0.86; cs.absarc(0,0,dR*1.08,a0,a1,false); cs.absarc(0,0,dR*0.64,a1,a0,true); cs.closePath();
+    const cg=new T.ExtrudeGeometry(cs,{depth:t+0.1,bevelEnabled:true,bevelThickness:0.012,bevelSize:0.012,bevelSegments:3,curveSegments:24}); cg.translate(0,0,-(t+0.1)/2);
+    const cal=new T.Mesh(cg,M.caliper); cal.castShadow=true; anchor.add(cal);
+    const spr=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0xff6a20,blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:0}));
+    spr.scale.setScalar(dR*3.2); spr.position.z=hw+0.05; anchor.add(spr);
+    const light=new T.PointLight(0xff6a20,0,3,2); light.position.z=hw*0.4; anchor.add(light);
+    return {anchor,spin,tr,cal,spr,light,r:o.r,front:o.front};
+  }
+
+  /* ---- car assembly ---- */
+  const carRoot=new T.Group(), bodyPivot=new T.Group(); carRoot.add(bodyPivot); scene.add(carRoot);
+  let cur=null, corners=[], discMat={}, userModels={}, modelWrap=null, modelPivots=[];
+  function discMaterial(key){ const tx=discTextures(key), m=MATS[key];
+    return { face:new T.MeshStandardMaterial({map:tx.map,emissiveMap:tx.em,emissive:0x000000,metalness:m.pattern==='iron'?0.55:0.25,roughness:m.pattern==='iron'?0.42:0.55,side:T.DoubleSide,transparent:false,alphaTest:0.5}),
+             edge:new T.MeshStandardMaterial({color:m.base,emissive:0x000000,metalness:0.4,roughness:0.6,side:T.DoubleSide}) }; }
+  function clearCar(){ bodyPivot.clear(); corners.forEach(c=>carRoot.remove(c.anchor)); corners=[]; modelWrap=null; modelPivots=[]; }
+  function setCar(car, s){
+    clearCar(); const cls=car.cls;
+    const B = cls==='f1' ? buildF1(car) : cls==='hatch' ? buildHatch(car) : buildRoad(car, cls==='gt3' && car.group==='GT3 race cars');
+    const S=car.len/B.base; cur={car,B,S};
+    M.paint.color.set(car.paint); M.caliper.color.set(s.A.m.caliper);
+    M.helmet.color.set(car.id==='f1-2004'?0xf2d23a:car.id==='f1-2014'?0xe8ecef:0x52c7e8);
+    bodyPivot.add(B.group); B.group.scale.setScalar(S);
+    discMat={F:discMaterial(s.A.key),R:discMaterial(s.A.key)};
+    const dR=s.A.Dmm/2000, dT=s.A.tmm/1000;
+    for (const front of [true,false]) for (const sd of [1,-1]){
+      const r=(front?B.rF:B.rR)*S, w=(front?B.wF:B.wR)*S;
+      const c=corner({r,w,rim:B.rim,discR:front?dR:dR*0.92,discT:front?dT:dT*0.85,cls,front,mat:(front?discMat.F:discMat.R).face,edgeMat:(front?discMat.F:discMat.R).edge});
+      c.anchor.position.set((front?B.fx:B.rx)*S, r, sd*(front?B.trackF:B.trackR)*S*(cls==='f1'?1:1));
+      if (sd<0) c.anchor.scale.z=-1;
+      carRoot.add(c.anchor); corners.push(c); }
+    if (userModels[car.id]) applyModel(userModels[car.id]);
+    syncModelUI();
+  }
+
+  /* ---- user GLB models ---- */
+  const loader=new X.GLTFLoader();
+  function loadGLB(file){ return file.arrayBuffer().then(buf=>new Promise((res,rej)=>loader.parse(buf,'',g=>res(g.scene),rej))); }
+  function applyModel(entry){
+    const root=entry.scene; const wrapG=new T.Group(); wrapG.add(root);
+    root.rotation.set(0,entry.turn*Math.PI/2,0); root.position.set(0,0,0); root.scale.setScalar(1); root.updateMatrixWorld(true);
+    let bb=new T.Box3().setFromObject(root), sz=bb.getSize(new T.Vector3());
+    const s=cur.car.len/Math.max(sz.x,0.001); root.scale.setScalar(s); root.updateMatrixWorld(true);
+    bb=new T.Box3().setFromObject(root); const c=bb.getCenter(new T.Vector3()); root.position.set(-c.x,-bb.min.y,-c.z); root.updateMatrixWorld(true);
+    root.traverse(o=>{ if (o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+    B_hide(true); bodyPivot.add(wrapG); modelWrap=wrapG; wrapG.updateMatrixWorld(true);
+    // find wheels by name and make them spin around their own centres
+    const found=[]; root.traverse(o=>{ if (/(wheel|tyre|tire|rim)/i.test(o.name) && !found.some(f=>{ let p=o.parent; while(p){ if (p===f) return true; p=p.parent; } return false; })) found.push(o); });
+    modelPivots=[]; const wheelInfo=[];
+    if (found.length>=2 && found.length<=12){ found.forEach(o=>{ const b=new T.Box3().setFromObject(o), ctr=b.getCenter(new T.Vector3()), sz2=b.getSize(new T.Vector3());
+      if (sz2.y<0.2 || sz2.y>1.4) return; const pv=new T.Group(); wrapG.worldToLocal(ctr); pv.position.copy(ctr); wrapG.add(pv); pv.updateMatrixWorld(true); pv.attach(o); modelPivots.push({pv,r:sz2.y/2}); wheelInfo.push({x:ctr.x,y:ctr.y,z:ctr.z,r:sz2.y/2}); }); }
+    // place glowing discs inside the model's wheels
+    corners.forEach(cn=>{ cn.tr.visible=false; let w=null;
+      if (wheelInfo.length>=4){ const cand=wheelInfo.filter(q=>(q.x>0)===cn.front && Math.sign(q.z)===Math.sign(cn.anchor.scale.z)); if (cand.length) w=cand[0]; }
+      if (w){ cn.anchor.position.set(w.x,w.y,w.z*0.92); } else { cn.anchor.position.x=(cn.front?0.3:-0.29)*cur.car.len; cn.anchor.position.z=Math.sign(cn.anchor.scale.z)*(Math.abs(cn.anchor.position.z)*0.95); } });
+    $('#modelNote').textContent = modelPivots.length ? `Loaded "${entry.name}". Found ${modelPivots.length} wheel parts; they spin with the simulation.` : `Loaded "${entry.name}". No parts named wheel/tyre/rim were found, so the model's wheels stay still; glowing discs are placed at estimated positions.`;
+  }
+  function B_hide(h){ if (cur) cur.B.group.visible=!h; corners.forEach(c=>c.tr.visible=!h); }
+  function syncModelUI(){ const has=!!userModels[cur.car.id]; $('#modelTurn').hidden=!has; $('#modelClear').hidden=!has;
+    if (!has) $('#modelNote').textContent=`Showing a built-in body for this car class. Load a .glb model of the ${cur.car.name} for the exact look.`; }
+  $('#modelFile').addEventListener('change',async e=>{ const f=e.target.files[0]; if (!f) return; $('#modelNote').textContent=`Loading ${f.name}…`;
+    try{ const sceneObj=await loadGLB(f); const sz=new T.Box3().setFromObject(sceneObj).getSize(new T.Vector3()); userModels[cur.car.id]={scene:sceneObj,turn:sz.z>sz.x?1:0,name:f.name}; setCar(cur.car,sim); }
+    catch(err){ $('#modelNote').textContent=`Could not read ${f.name}. Use a single-file .glb export (not .gltf with separate files).`; }
+    e.target.value=''; });
+  $('#modelTurn').addEventListener('click',()=>{ const u=userModels[cur.car.id]; if (!u) return; u.turn=(u.turn+1)%4; setCar(cur.car,sim); });
+  $('#modelClear').addEventListener('click',()=>{ delete userModels[cur.car.id]; setCar(cur.car,sim); });
+
+  /* ---- cameras ---- */
+  let camMode='chase'; const camPos=new T.Vector3(6,1.8,7), camLook=new T.Vector3(0,0.6,0), tmpP=new T.Vector3(), tmpL=new T.Vector3();
+  document.querySelectorAll('[data-cam]').forEach(b=>b.addEventListener('click',()=>{ camMode=b.dataset.cam; document.querySelectorAll('[data-cam]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+    controls.enabled = camMode==='orbit'; if (camMode==='orbit'){ controls.target.set(0,0.6,0); } }));
+  function cameraTarget(){ const L=cur.car.len, fx=cur.B.fx*cur.S, r=cur.B.rF*cur.S, tz=cur.B.trackF*cur.S;
+    switch(camMode){
+      case 'side': tmpP.set(0,1.0,L*2.05); tmpL.set(0,0.6,0); camera.fov=28; break;
+      case 'brake': tmpP.set(fx+0.75,r+0.15,tz+1.25); tmpL.set(fx,r,tz); camera.fov=40; break;
+      case 'low': tmpP.set(L*0.95,0.35,L*0.75); tmpL.set(0,0.55,0); camera.fov=34; break;
+      default: tmpP.set(L*0.95,1.45,L*1.15); tmpL.set(0.1,0.55,0); camera.fov=32; } }
+
+  /* ---- per-frame ---- */
+  let dist=0, shakeT=0;
+  function setDiscGlow(mats,cnrs,T_){ const g=glowAmt(T_);
+    if (thermal){ const c=rgb(ramp(IRONBOW,T_)); mats.face.emissive.setStyle(c); mats.edge.emissive.setStyle(c); mats.face.emissiveIntensity=mats.edge.emissiveIntensity=0.9; }
+    else { const c=rgb(ramp(GLOW,Math.max(T_,520))); mats.face.emissive.setStyle(c); mats.edge.emissive.setStyle(c); const k=Math.pow(g,1.2)*6; mats.face.emissiveIntensity=k; mats.edge.emissiveIntensity=k*0.8; }
+    cnrs.forEach(cn=>{ cn.spr.material.opacity=thermal?0:clamp(g*1.1,0,0.95); cn.spr.material.color.setStyle(rgb(ramp(GLOW,Math.max(T_,600)))); cn.light.intensity=thermal?0:g*g*18; cn.light.color.setStyle(rgb(ramp(GLOW,Math.max(T_,600)))); }); }
+  function render(dt){
+    const w=host.clientWidth, h=host.clientHeight;
+    if (renderer.domElement.width!==Math.round(w*renderer.getPixelRatio()) || renderer.domElement.height!==Math.round(h*renderer.getPixelRatio())){ renderer.setSize(w,h,false); composer.setSize(w,h); bloom.setSize(w,h); }
+    camera.aspect=w/Math.max(h,1);
+    const v=sim.v; dist+=v*dt;
+    scrollTex.forEach(([t,k])=>t.offset.x=(dist*k)%1);
+    movers.forEach(m=>m.o.position.x=wrap(m.b-dist));
+    const ang=v*dt; corners.forEach(c=>c.spin.rotation.z-=ang/c.r); modelPivots.forEach(p=>p.pv.rotation.z-=ang/Math.max(p.r,0.2));
+    const pitch=clamp(-sim.acc/G,-1.5,3)*(cur.car.cls==='f1'?0.003:0.011); bodyPivot.rotation.z += (-pitch-bodyPivot.rotation.z)*Math.min(1,dt*8);
+    const A=sim.A, Tr=P.amb+(A.Ts-P.amb)*0.55;
+    setDiscGlow(discMat.F,corners.filter(c=>c.front),A.Ts); setDiscGlow(discMat.R,corners.filter(c=>!c.front),Tr);
+    M.tail.emissiveIntensity = sim.b>0.03 ? 7 : 1.2;
+    if (camMode==='orbit'){ controls.update(); }
+    else { cameraTarget(); shakeT+=dt*30; const sh=clamp((v-40)/60,0,1)*0.012; tmpP.y+=Math.sin(shakeT)*sh; tmpP.x+=Math.cos(shakeT*1.3)*sh;
+      const k=Math.min(1,dt*3+0.02); camPos.lerp(tmpP,k); camLook.lerp(tmpL,k); camera.position.copy(camPos); camera.lookAt(camLook); }
+    camera.updateProjectionMatrix();
+    composer.render();
+  }
+  return {setCar,render};
+}
+
+/* ---------------- boot ---------------- */
+setSl('I',80); setSl('air',100); setSl('amb',28); applyCar('sf90'); setScenario('lap'); setup(); setPlay(running); route();
+init3D().then(r=>{ R3=r; $('#scene3d').hidden=false; $('#sceneCv').hidden=true; R3.setCar(sim.car,sim); $('#load3d').hidden=true; })
+  .catch(e=>{ console.warn('3D view unavailable',e); $('#load3d').textContent='3D view unavailable here, showing the 2D view'; document.querySelector('.cams').hidden=true; setTimeout(()=>$('#load3d').hidden=true,4000); });
+requestAnimationFrame(t=>{ last=t; requestAnimationFrame(frame); });
+})();
+</script>
+
+</body></html>
