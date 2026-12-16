@@ -90,7 +90,7 @@ export function initLab(app) {
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) readFile(f); });
   drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('labFile').click(); } });
   $('labFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f); });
-  $('sampleLoad').addEventListener('click', async () => { const sp = SAMPLES.find(s => s.id === $('sampleSel').value); $('fileInfo').textContent = 'Generating synthetic sample…'; const csv = await generateSample(sp, p => $('fileInfo').textContent = `Generating synthetic sample… ${fmtN(p * 100)}%`); load(csv, sp.name + '.csv', true, sp); });
+  $('sampleLoad').addEventListener('click', async () => { const sp = SAMPLES.find(s => s.id === $('sampleSel').value); $('fileInfo').textContent = 'Generating synthetic sample…'; $('labRun').disabled = true; const csv = await generateSample(sp, p => $('fileInfo').textContent = `Generating synthetic sample… ${fmtN(p * 100)}%`); load(csv, sp.name + '.csv', true, sp); });
   $('sampleDl').addEventListener('click', async () => { const sp = SAMPLES.find(s => s.id === $('sampleSel').value); download(`${sp.id}-synthetic.csv`, await generateSample(sp)); });
   $('tplDl').addEventListener('click', () => download('brake-lab-template.csv', '# Carbon Brake Lab telemetry template. Only Time and Speed are required. Units row is optional.\nTime,Speed,Brake Pressure,Throttle,Long Accel,Disc Temp FL\ns,km/h,bar,%,g,C\n0.00,212.0,0,100,0.12,410\n0.05,212.4,0,100,0.11,409\n0.10,211.2,35,0,-2.85,415\n'));
   $('labRun').addEventListener('click', run);

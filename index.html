@@ -35,117 +35,153 @@
 
 <main>
 <!-- ================================================================ SIMULATOR -->
-<section id="view-simulator" class="view">
- <div class="sim">
-  <aside class="panel tick setup" aria-label="Simulation setup">
-    <div class="sec">
-      <div class="sec-h"><span class="n">01</span>Vehicle</div>
-      <select id="car" aria-label="Vehicle"></select>
-      <div id="carSpec" class="spec"></div>
+<section id="view-simulator" class="view sim-view">
+  <!-- run bar: what is being simulated, and the transport controls -->
+  <div class="runbar">
+    <div class="ctx" role="group" aria-label="Simulation setup">
+      <button type="button" class="pill" data-open="car"><span class="pill-k">Vehicle</span><b id="ctxCar">—</b></button>
+      <button type="button" class="pill" data-open="run"><span class="pill-k" id="ctxRunK">Circuit</span><b id="ctxRun">—</b></button>
+      <button type="button" class="pill" data-open="brake"><span class="pill-k">Brakes</span><b id="ctxBrake">—</b></button>
+      <button type="button" class="pill" data-open="env"><span class="pill-k">Conditions</span><b id="ctxEnv">—</b></button>
+      <button type="button" class="pill pill-edit" data-open="car" aria-label="Edit setup"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h8M12 4h2M2 8h3M7 8h7M2 12h7M11 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="11" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="8" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Setup</button>
     </div>
-    <div class="sec">
-      <div class="sec-h"><span class="n">02</span>Run<span class="sp" style="margin-left:auto"></span>
-        <div class="seg" role="group" aria-label="Run type"><button type="button" data-mode="track" aria-pressed="true">Circuits</button><button type="button" data-mode="test" aria-pressed="false">Tests</button></div></div>
-      <div class="runlist" id="runList"></div>
-      <p class="hint" id="runDesc"></p>
-    </div>
-    <div class="sec">
-      <div class="sec-h"><span class="n">03</span>Brake specification</div>
-      <div class="grid2">
-        <div><label class="f" for="matA">Main disc</label><select id="matA"></select></div>
-        <div><label class="f" for="matB">Compare with</label><select id="matB"></select></div>
-      </div>
-      <div id="sl-geo"></div>
-    </div>
-    <div class="sec">
-      <div class="sec-h"><span class="n">04</span>Conditions</div>
-      <div class="row"><span class="hint" style="flex:1">Track surface</span><div class="seg" role="group" aria-label="Surface"><button type="button" data-wet="0" aria-pressed="true">Dry</button><button type="button" data-wet="1" aria-pressed="false">Wet</button></div></div>
-      <div id="sl-env"></div>
-    </div>
-  </aside>
-
-  <div class="stage-wrap">
-    <div class="stage-bar">
-      <h1 id="stageTitle"><em>Live twin</em>—</h1>
-      <button class="btn primary" id="play" type="button"></button>
-      <button class="btn" id="reset" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Restart</button>
+    <div class="transport">
       <div class="seg" role="group" aria-label="Time scale" id="tscale"><button type="button" data-ts="0.25">¼×</button><button type="button" data-ts="1" aria-pressed="true">1×</button><button type="button" data-ts="4">4×</button><button type="button" data-ts="16">16×</button></div>
-      <button class="btn" id="thermal" type="button" aria-pressed="false" title="Infrared camera view"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 4l1-2h4l1 2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>IR camera</button>
+      <button class="btn icon" id="thermal" type="button" aria-pressed="false" title="Infrared camera (I)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span>IR</span></button>
+      <button class="btn icon" id="reset" type="button" title="Restart (R)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="btn primary play" id="play" type="button"></button>
     </div>
-    <div class="stage" id="stage">
-      <canvas class="cv-main" id="trackCv" aria-label="3D view of the car on track. Drag to orbit in free camera mode."></canvas>
-      <div class="pip" id="pip" title="Click to swap views"><canvas id="brakeCv" aria-label="Live 3D close-up of the front-left brake"></canvas><div class="pip-label"><i></i>FL brake · live</div></div>
-      <div class="hud hud-tl">
-        <div class="speedo"><b id="hudSpeed">0</b><small>KM/H</small></div>
-        <div class="hud-sub"><span class="phase" id="hudPhase">Ready</span><span class="gval" id="hudG">0.00 g</span></div>
+  </div>
+
+  <div class="hero">
+    <!-- the brake: the main subject -->
+    <div class="studio" id="studio">
+      <div class="slot big-slot"><canvas id="brakeCv" aria-label="Live 3D close-up of the front-left brake. Drag to look around."></canvas></div>
+      <div class="studio-head">
+        <span class="eyebrow"><i class="rec-dot"></i>Front-left brake · live</span>
+        <h1 id="discName">—</h1>
+        <div class="chips" id="chipsA"></div>
       </div>
-      <div class="hud hud-tr">
-        <div class="bar-h brake">BRAKE<i><b id="hudBrake"></b></i><em id="hudBrakeV">0%</em></div>
-        <div class="bar-h thr">THROTTLE<i><b id="hudThr"></b></i><em id="hudThrV">0%</em></div>
-        <div class="bar-h regen" id="hudRegenRow">REGEN<i><b id="hudRegen"></b></i><em id="hudRegenV">0 kW</em></div>
-        <canvas class="gmeter" id="gmeter" width="148" height="148" aria-hidden="true"></canvas>
+      <div class="anno" id="anno" aria-hidden="true"><svg id="annoSvg"></svg></div>
+      <div class="thermo" id="thermo" aria-label="Disc temperature against the material's working range"></div>
+      <div class="story" id="story" aria-live="polite">
+        <div class="story-top"><span class="story-k" id="storyK">Ready</span><span class="story-t" id="storyT"></span></div>
+        <h2 id="storyH">Press Run to start the twin</h2>
+        <p id="storyP"></p>
+        <div class="glowkey" id="glowKey" hidden><span>What the colour means</span><i></i><div><em>550 °C dull red</em><em>800 °C orange</em><em>1,000 °C yellow</em></div></div>
       </div>
-      <div class="hud hud-bl" id="hudInfo"></div>
-      <div class="cams" role="group" aria-label="Camera" id="cams">
-        <button type="button" data-cam="chase" aria-pressed="true">Chase</button><button type="button" data-cam="side">Side</button><button type="button" data-cam="low">Low</button><button type="button" data-cam="wheel">Wheel</button><button type="button" data-cam="top">Top</button><button type="button" data-cam="orbit">Orbit</button>
-      </div>
+      <div class="toasts" id="toasts"></div>
       <div class="loading" id="loading"><div class="ld"><span id="loadTxt">Loading 3D engine</span><i></i></div></div>
     </div>
-  </div>
 
-  <div class="brake-rail">
-    <div class="panel tick">
-      <div class="ph"><div class="corner-h"><span class="eyebrow heat">Front-left corner</span><span class="t" id="discName">—</span></div><span class="chips sp" id="chipsA"></span></div>
-      <div class="viz2">
-        <div><canvas id="faceCv" aria-label="Disc face temperature map"></canvas><span class="cap">Face · radial field</span></div>
-        <div><canvas id="secCv" aria-label="Disc cross-section temperature map"></canvas><span class="cap">Section · through thickness</span></div>
+    <!-- the car on track and the four numbers that matter -->
+    <div class="hero-side">
+      <div class="trackview" id="trackview">
+        <div class="slot small-slot"><canvas id="trackCv" aria-label="3D view of the car on track"></canvas></div>
+        <div class="tv-top">
+          <div class="speedo"><b id="hudSpeed">0</b><small>km/h</small></div>
+          <span class="phase" id="hudPhase">Ready</span>
+          <button class="swap" id="swapBtn" type="button" title="Swap the two views"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5h9l-2.5-2.5M13 11H4l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <div class="tv-bars">
+          <div class="bar-h brake"><span>Brake</span><i><b id="hudBrake"></b></i><em id="hudBrakeV">0%</em></div>
+          <div class="bar-h thr"><span>Throttle</span><i><b id="hudThr"></b></i><em id="hudThrV">0%</em></div>
+          <div class="bar-h regen" id="hudRegenRow"><span>Regen</span><i><b id="hudRegen"></b></i><em id="hudRegenV">0 kW</em></div>
+        </div>
+        <canvas class="gmeter" id="gmeter" width="148" height="148" aria-hidden="true"></canvas>
+        <div class="tv-foot"><span id="hudG">0.00 g</span><span id="hudInfo"></span></div>
+        <div class="cams" role="group" aria-label="Camera" id="cams"><button type="button" data-cam="chase" aria-pressed="true">Chase</button><button type="button" data-cam="side">Side</button><button type="button" data-cam="low">Low</button><button type="button" data-cam="wheel">Wheel</button><button type="button" data-cam="top">Top</button><button type="button" data-cam="orbit">Free</button></div>
       </div>
-      <div class="cscale" id="cscale"></div><div class="cscale-l"><span>0</span><span>300</span><span>600</span><span>900</span><span>1,200 °C</span></div>
-      <div class="readings">
-        <div class="rd big"><span>Face (pad band)</span><b id="rTs">–</b></div>
-        <div class="rd big"><span>Core (vane side)</span><b id="rTc">–</b></div>
-        <div class="rd big"><span>Friction μ</span><b id="rMu">–</b></div>
-        <div class="rd"><span>Peak face</span><b id="rPk">–</b></div>
-        <div class="rd"><span>Pad</span><b id="rPad">–</b></div>
-        <div class="rd"><span>Brake fluid</span><b id="rFl">–</b><div class="mini"><i id="rFlBar"></i></div></div>
-        <div class="rd"><span>Heat in</span><b id="rIn">–</b></div>
-        <div class="rd"><span>Pedal effort</span><b id="rPe">–</b></div>
-        <div class="rd"><span>Thermal stress</span><b id="rSt">–</b></div>
-        <div class="rd"><span>Fatigue used</span><b id="rFa">–</b></div>
-        <div class="rd"><span>Oxidation loss</span><b id="rOx">–</b></div>
-        <div class="rd"><span>Pad wear</span><b id="rPw">–</b></div>
+      <div class="tiles">
+        <div class="tile hot"><span>Disc face</span><b id="rTs">–</b><em>peak <i id="rPk">–</i></em></div>
+        <div class="tile"><span>Friction μ</span><b id="rMu">–</b><em id="rMuSub">grip from the pads</em></div>
+        <div class="tile"><span>Heat in</span><b id="rIn">–</b><em id="rOutT">–</em></div>
+        <div class="tile"><span>Brake fluid</span><b id="rFl">–</b><div class="mini"><i id="rFlBar"></i></div></div>
       </div>
-      <div class="flow">
-        <div class="row" style="justify-content:space-between"><span class="eyebrow">Heat out of the disc</span><span class="mono hint" id="rOut">–</span></div>
-        <div class="flow-bar"><i id="fConv" style="background:var(--cool)"></i><i id="fVent" style="background:#1f8fb8"></i><i id="fRad" style="background:var(--heat)"></i></div>
-        <div class="flow-leg"><span><i style="background:var(--cool)"></i>Face airflow</span><span><i style="background:#1f8fb8"></i>Vane channels</span><span><i style="background:var(--heat)"></i>Radiation</span></div>
-      </div>
-      <div class="cmp-row" id="cmpRow"><div class="sw" id="cmpSw"></div><div><b id="cmpName">—</b><span id="cmpSub">Same braking, compared</span></div><div class="v" id="cmpV">–</div></div>
-      <div class="now" id="nowText"></div>
-    </div>
-    <div class="panel tick">
-      <div class="ph"><h3>Event log</h3><span class="sp hint mono" id="evCount"></span></div>
-      <ul class="log" id="log"></ul>
     </div>
   </div>
 
-  <div class="panel tick tele">
-    <div class="ph"><h3>Telemetry</h3><div class="legend" id="teleLegend"></div><div class="sp seg" id="teleWin" role="group" aria-label="Time window"><button type="button" data-w="30">30 s</button><button type="button" data-w="60" aria-pressed="true">60 s</button><button type="button" data-w="180">3 min</button></div></div>
-    <canvas id="teleCv" aria-label="Stacked telemetry: speed, pedals, disc temperatures, friction and heat flow"></canvas>
+  <!-- analysis: one subject at a time -->
+  <div class="card analysis">
+    <div class="tabs" role="tablist" aria-label="Analysis">
+      <button type="button" role="tab" data-tab="tele" aria-selected="true">Telemetry</button>
+      <button type="button" role="tab" data-tab="disc" aria-selected="false">Inside the disc</button>
+      <button type="button" role="tab" data-tab="lap" aria-selected="false"><span id="lapTabName">Lap &amp; corners</span></button>
+      <button type="button" role="tab" data-tab="log" aria-selected="false">Events <span class="count" id="evCount">0</span></button>
+      <button type="button" role="tab" data-tab="ref" aria-selected="false">Published data</button>
+      <span class="tabs-sp"></span>
+      <div class="legend" id="teleLegend"></div>
+      <div class="seg sm" id="teleWin" role="group" aria-label="Time window"><button type="button" data-w="30">30 s</button><button type="button" data-w="60" aria-pressed="true">60 s</button><button type="button" data-w="180">3 min</button></div>
+    </div>
+
+    <div class="tabpanel" data-panel="tele"><canvas id="teleCv" aria-label="Stacked telemetry: speed, pedals, temperatures, friction and heat"></canvas></div>
+
+    <div class="tabpanel" data-panel="disc" hidden>
+      <div class="disc-grid">
+        <figure class="fig"><canvas id="faceCv" aria-label="Disc face temperature map"></canvas><figcaption><b>Face</b> Temperature across the rubbing surface. The pads sit in the dashed band; the outer edge runs hotter because it slides faster.</figcaption></figure>
+        <figure class="fig"><canvas id="secCv" aria-label="Disc cross-section temperature map"></canvas><figcaption><b>Cross-section</b> Heat enters at the faces and soaks inward towards the cooling vanes. A big difference between face and core means high thermal stress.</figcaption></figure>
+        <div class="disc-side">
+          <div class="cscale-wrap"><div class="cscale" id="cscale"></div><div class="cscale-l"><span>0</span><span>300</span><span>600</span><span>900</span><span>1,200 °C</span></div></div>
+          <div class="readings">
+            <div class="rd"><span>Core (vane side)</span><b id="rTc">–</b></div>
+            <div class="rd"><span>Pad</span><b id="rPad">–</b></div>
+            <div class="rd"><span>Pedal effort</span><b id="rPe">–</b></div>
+            <div class="rd"><span>Thermal stress</span><b id="rSt">–</b></div>
+            <div class="rd"><span>Fatigue used</span><b id="rFa">–</b></div>
+            <div class="rd"><span>Oxidation loss</span><b id="rOx">–</b></div>
+            <div class="rd"><span>Pad wear</span><b id="rPw">–</b></div>
+          </div>
+          <div class="flow">
+            <div class="flow-h"><span>Where the heat goes</span><b id="rOut">–</b></div>
+            <div class="flow-bar"><i id="fConv" style="background:var(--cool)"></i><i id="fVent" style="background:#2a8fb8"></i><i id="fRad" style="background:var(--heat)"></i></div>
+            <div class="flow-leg"><span><i style="background:var(--cool)"></i>Air over the faces</span><span><i style="background:#2a8fb8"></i>Air through the vanes</span><span><i style="background:var(--heat)"></i>Radiated as light</span></div>
+          </div>
+          <div class="cmp-row" id="cmpRow"><div class="sw" id="cmpSw"></div><div><b id="cmpName">—</b><span id="cmpSub">Same braking, compared</span></div><div class="v" id="cmpV">–</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpanel" data-panel="lap" hidden>
+      <div class="lap-head"><span class="hint" id="lapInfo"></span></div>
+      <canvas class="trackstrip" id="stripCv" aria-label="Lap map and speed against distance, braking zones coloured by peak disc temperature"></canvas>
+      <div class="table-wrap"><table id="cornerTbl"></table></div>
+    </div>
+
+    <div class="tabpanel" data-panel="log" hidden><ul class="log" id="log"></ul></div>
+
+    <div class="tabpanel" data-panel="ref" hidden><div class="ref" id="refPanel"></div></div>
   </div>
 
-  <div class="trackp">
-    <div class="panel tick">
-      <div class="ph"><h3 id="stripTitle">Lap map</h3><span class="sp hint mono" id="lapInfo"></span></div>
-      <canvas class="trackstrip" id="stripCv" aria-label="Lap distance strip with braking zones coloured by peak disc temperature"></canvas>
-      <div class="table-wrap" style="max-height:270px"><table id="cornerTbl"></table></div>
+  <!-- setup drawer -->
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-label="Simulation setup" aria-hidden="true">
+    <div class="drawer-h"><h2>Setup</h2><button class="btn icon ghost" id="drawerClose" type="button" aria-label="Close setup"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+    <div class="drawer-b">
+      <section class="sec" id="sec-car">
+        <h3 class="sec-h">Vehicle</h3>
+        <select id="car" aria-label="Vehicle"></select>
+        <div id="carSpec" class="spec"></div>
+      </section>
+      <section class="sec" id="sec-run">
+        <div class="sec-h-row"><h3 class="sec-h">Run</h3><div class="seg" role="group" aria-label="Run type" id="modeSeg"><button type="button" data-mode="track" aria-pressed="true">Circuits</button><button type="button" data-mode="test" aria-pressed="false">Tests</button></div></div>
+        <div class="runlist" id="runList"></div>
+        <p class="hint" id="runDesc"></p>
+      </section>
+      <section class="sec" id="sec-brake">
+        <h3 class="sec-h">Brakes</h3>
+        <div class="grid2">
+          <div><label class="f" for="matA">Main disc</label><select id="matA"></select></div>
+          <div><label class="f" for="matB">Compare with</label><select id="matB"></select></div>
+        </div>
+        <div id="sl-geo" class="sliders"></div>
+      </section>
+      <section class="sec" id="sec-env">
+        <div class="sec-h-row"><h3 class="sec-h">Conditions</h3><div class="seg" role="group" aria-label="Surface" id="wetSeg"><button type="button" data-wet="0" aria-pressed="true">Dry</button><button type="button" data-wet="1" aria-pressed="false">Wet</button></div></div>
+        <div id="sl-env" class="sliders"></div>
+      </section>
     </div>
-    <div class="panel tick">
-      <div class="ph"><h3>Published reference</h3><span class="sp tag pub">real data</span></div>
-      <div class="pb" id="refPanel"></div>
-    </div>
-  </div>
- </div>
+    <div class="drawer-f"><button class="btn primary" id="drawerGo" type="button">Apply and run</button></div>
+  </aside>
 </section>
 
 <!-- ================================================================ DATA LAB -->

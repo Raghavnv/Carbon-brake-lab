@@ -38,7 +38,7 @@ const kerbTex = () => canvasTex(64, 256, (x, w, h) => { for (let i = 0; i < 8; i
 const asphaltFallback = () => canvasTex(512, 512, (x, w, h) => { const r = rnd(3); x.fillStyle = '#2c2e31'; x.fillRect(0, 0, w, h); for (let i = 0; i < 40000; i++) { const g = 30 + r() * 50 | 0; x.fillStyle = `rgb(${g},${g},${g + 3})`; x.fillRect(r() * w, r() * h, 1.3, 1.3); } }, true);
 const boardTex = txt => canvasTex(128, 192, (x, w, h) => { x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.fillRect(6, 6, w - 12, h - 12); x.fillStyle = '#f4f4f4'; x.font = '700 78px "Barlow Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, h / 2 + 4); });
 const checkerTex = () => canvasTex(256, 32, (x, w, h) => { for (let i = 0; i < 32; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#eee'; x.fillRect(i * 8, j * 8, 8, 8); } });
-const studioFloor = () => canvasTex(512, 512, (x, w, h) => { const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, '#1d2229'); g.addColorStop(1, '#0a0c0f'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(54,195,239,0.12)'; x.lineWidth = 1; for (let i = 0; i <= 16; i++) { x.beginPath(); x.moveTo(i * w / 16, 0); x.lineTo(i * w / 16, h); x.stroke(); x.beginPath(); x.moveTo(0, i * h / 16); x.lineTo(w, i * h / 16); x.stroke(); } });
+const studioFloor = () => canvasTex(512, 512, (x, w, h) => { const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(34,38,45,1)'); g.addColorStop(0.55, 'rgba(20,23,28,.85)'); g.addColorStop(1, 'rgba(12,14,18,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-atop'; x.strokeStyle = 'rgba(255,255,255,0.035)'; x.lineWidth = 1; for (let i = 0; i <= 16; i++) { x.beginPath(); x.moveTo(i * w / 16, 0); x.lineTo(i * w / 16, h); x.stroke(); x.beginPath(); x.moveTo(0, i * h / 16); x.lineTo(w, i * h / 16); x.stroke(); } });
 
 /* ribbon along the layout at lateral offsets [o0, o1] (metres, + = left of travel) between distances s0..s1 */
 function ribbon(lay, s0, s1, o0, o1, y, vScale, step = 2) {
@@ -188,12 +188,23 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
   }
 
   /* ============================================================ BRAKE STUDIO SCENE */
-  const sB = new THREE.Scene(); sB.background = new THREE.Color(0x0b0d11); sB.environment = roomB;
-  const camB = new THREE.PerspectiveCamera(30, 1.5, 0.01, 50); camB.position.set(0.95, 0.32, 1.05);
-  const ctrlB = new OrbitControls(camB, pip); ctrlB.enableDamping = true; ctrlB.target.set(0, 0, 0); ctrlB.minDistance = 0.35; ctrlB.maxDistance = 2.4; ctrlB.autoRotate = true; ctrlB.autoRotateSpeed = 0.6; ctrlB.enablePan = false;
+  const studioBg = canvasTex(1024, 640, (x, w, h) => { const g = x.createRadialGradient(w * 0.45, h * 0.45, 20, w * 0.5, h * 0.5, w * 0.75); g.addColorStop(0, '#1a2029'); g.addColorStop(0.55, '#0d1116'); g.addColorStop(1, '#06080b'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  const sB = new THREE.Scene(); sB.background = studioBg; sB.environment = roomB;
+  const camB = new THREE.PerspectiveCamera(26, 1.5, 0.01, 50); camB.position.set(1.12, 0.36, 1.78);
+  const ctrlB = new OrbitControls(camB, pip); ctrlB.enableDamping = true; ctrlB.dampingFactor = 0.06; ctrlB.target.set(0, 0.0, 0); ctrlB.minDistance = 0.45; ctrlB.maxDistance = 2.4; ctrlB.enablePan = false; ctrlB.rotateSpeed = 0.6;
+  // slow drift around the front of the brake while nobody is dragging it
+  let idleT = 0, userB = false; ctrlB.addEventListener('start', () => { userB = true; }); ctrlB.addEventListener('end', () => { userB = false; idleT = 0; });
+  const sph = new THREE.Spherical().setFromVector3(camB.position.clone().sub(ctrlB.target)), theta0 = sph.theta, phi0 = sph.phi;
+  // heat halo behind the disc and a spark emitter at the pads
+  const haloTex = canvasTex(256, 256, (x, w, h) => { const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xff5a10, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); halo.userData.keepIR = true;
+  const NS = 220, spPos = new Float32Array(NS * 3), spVel = new Float32Array(NS * 3), spLife = new Float32Array(NS), spCol = new Float32Array(NS * 3);
+  const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3)); spGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
+  const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ size: 0.006, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, map: haloTex })); sparks.frustumCulled = false; sB.add(sparks);
+  let spHead = 0, spAcc = 0;
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 2, 1.2); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6 }); sB.add(key);
-  const rim = new THREE.DirectionalLight(0x6fc8ff, 1.4); rim.position.set(-1.5, 0.6, -1.4); sB.add(rim);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.MeshStandardMaterial({ map: studioFloor(), roughness: 0.75, metalness: 0.1 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.29; floor.receiveShadow = true; floor.userData.irT = 22; sB.add(floor);
+  const rim = new THREE.DirectionalLight(0x9fd4ff, 1.1); rim.position.set(-1.5, 0.6, -1.4); sB.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.MeshStandardMaterial({ map: studioFloor(), roughness: 0.6, metalness: 0.2, transparent: true, depthWrite: false })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.29; floor.receiveShadow = true; floor.userData.irT = 22; sB.add(floor);
   const glowL = new THREE.PointLight(0xff6a1a, 0, 1.2, 1.6); sB.add(glowL);
   const compB = mkComposer(rB, sB, camB, { s: 0.6, r: 0.5, t: 0.92 });
   let studio = null;
@@ -213,7 +224,9 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
   /* ============================================================ sizing */
   function resize() {
     for (const [r, c, cmp, cm] of [[rT, main, comp, cam], [rB, pip, compB, camB]]) {
-      const w = c.clientWidth || 1, h = c.clientHeight || 1; r.setSize(w, h, false); cmp.c.setSize(w, h); cm.aspect = w / h; cm.updateProjectionMatrix();
+      const w = c.clientWidth || 1, h = c.clientHeight || 1; r.setSize(w, h, false); cmp.c.setSize(w, h); cm.aspect = w / h;
+      if (cm === camB) { if (w > 700) cm.setViewOffset(w, h, -w * 0.07, -h * 0.02, w, h); else cm.clearViewOffset(); }
+      cm.updateProjectionMatrix();
     }
   }
   new ResizeObserver(resize).observe(main); new ResizeObserver(resize).observe(pip); resize();
@@ -248,18 +261,26 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
       if (studio) { sB.remove(studio.root); studio.root.traverse(o => o.geometry && o.geometry.dispose()); }
       const caliper = spec.mat === 'ccm' ? 0xe3b51c : spec.mat === 'cc' ? 0x2b3036 : 0xb8322c;
       studio = buildBrake({ D: spec.D, t: spec.t, mat: spec.mat, detail: 'high', caliper, calAngle: Math.PI * 0.62, pistons: spec.D >= 380 ? 6 : 4, logo: 'CBL', logoSub: spec.mat === 'cc' ? 'C/C RACING' : spec.mat === 'ccm' ? 'C/SiC' : 'MONOBLOCK' }, rB);
-      studio.root.rotation.y = -0.5; sB.add(studio.root); markKeep(studio.root);
-      const s = 0.42 / (spec.D / 1000); studio.root.scale.setScalar(Math.min(1.5, s)); floor.position.y = -0.24 * Math.min(1.5, s) - 0.05;
+      studio.root.rotation.y = -0.15; sB.add(studio.root); markKeep(studio.root);
+      const s = Math.min(1.5, 0.42 / (spec.D / 1000)); studio.root.scale.setScalar(s); floor.position.y = -0.24 * s - 0.05;
+      halo.position.set(0, 0, -0.03); halo.scale.setScalar(spec.D / 1000 * 2.2); studio.root.add(halo);
       if (thermal) applyIR(sB, true, 20);
       if (carSpec) api.setCar(carSpec);
     },
     setCam(m) { camMode = m; ctrl.enabled = m === 'orbit'; camInit = false; },
     setThermal(on) {
       thermal = on; applyIR(scene, on, 20); applyIR(sB, on, 20);
-      scene.background = on ? new THREE.Color(0x06071a) : scene.background; sB.background = new THREE.Color(on ? 0x05060f : 0x0b0d11);
+      scene.background = on ? new THREE.Color(0x06071a) : scene.background; sB.background = on ? new THREE.Color(0x05060f) : studioBg;
       if (!on) loadHDR(night ? 'night' : 'day', pmT).then(h => { if (!thermal) scene.background = h ? h.bg : new THREE.Color(0x9fb6cc); });
       comp.b.strength = on ? 0.25 : 0.45; scene.fog.color.set(on ? 0x06071a : night ? 0x0a0e18 : 0xb8c6d4);
     },
+    /* screen positions (CSS px in the brake canvas) of the labelled parts of the studio brake */
+    anchors() {
+      if (!studio) return null; const w = pip.clientWidth, h = pip.clientHeight, out = {}, v = new THREE.Vector3();
+      for (const [k, a] of Object.entries(studio.anchors)) { a.getWorldPosition(v); v.project(camB); out[k] = { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, ok: v.z < 1 }; }
+      return out;
+    },
+    brakeCanvas: () => pip,
     swap() {
       const a = main.parentElement, b = pip.parentElement, an = main.nextSibling;
       b.insertBefore(main, b.firstChild); a.insertBefore(pip, an);
@@ -306,6 +327,18 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
         studio.spin.rotation.z -= spin > 0.45 ? 0.45 + Math.random() * 0.35 : spin;
         studio.update(d, o.omega, thermal);
         const g = clamp((d.Tmax - 500) / 600, 0, 1); glowL.intensity = thermal ? 0 : g * g * 6; glowL.position.set(0.15, 0.05, 0.25);
+        halo.material.opacity = thermal ? 0 : Math.pow(g, 1.4) * 0.85; halo.material.color.setHSL(0.03 + g * 0.07, 1, 0.5 + g * 0.1);
+        // sparks: hot pads under heavy braking shed glowing particles that fly off with the disc rotation
+        const pw = d.qin / 1e6, rate = !thermal && o.playing && sim.b > 0.15 && d.Tmax > 600 ? clamp(pw * 220, 0, 380) : 0;
+        spAcc += rate * dt * Math.min(o.ts, 1);
+        const pp = studio.anchors.pad.getWorldPosition(new THREE.Vector3()), cen = studio.root.getWorldPosition(new THREE.Vector3());
+        const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(studio.root.getWorldQuaternion(new THREE.Quaternion()));
+        const tan = new THREE.Vector3().crossVectors(axis, pp.clone().sub(cen)).normalize().multiplyScalar(-1);
+        while (spAcc >= 1) { spAcc--; const i = spHead++ % NS; spPos.set([pp.x, pp.y, pp.z], i * 3); const sp = 0.6 + Math.random() * 1.4; spVel.set([tan.x * sp + (Math.random() - .5) * .4, tan.y * sp + (Math.random() - .3) * .4, tan.z * sp + Math.random() * .5], i * 3); spLife[i] = 0.35 + Math.random() * 0.5; }
+        const sdt = dt * Math.min(o.ts, 1);
+        for (let i = 0; i < NS; i++) { if (spLife[i] <= 0) { spCol[i * 3] = spCol[i * 3 + 1] = spCol[i * 3 + 2] = 0; continue; } spLife[i] -= sdt; spVel[i * 3 + 1] -= 3.5 * sdt; for (let k = 0; k < 3; k++) spPos[i * 3 + k] += spVel[i * 3 + k] * sdt; const f = clamp(spLife[i] / 0.6, 0, 1); spCol[i * 3] = 1.6 * f; spCol[i * 3 + 1] = 0.75 * f * f; spCol[i * 3 + 2] = 0.2 * f * f * f; }
+        spGeo.attributes.position.needsUpdate = true; spGeo.attributes.color.needsUpdate = true;
+        if (!userB) { idleT += dt; const sp2 = new THREE.Spherical().setFromVector3(camB.position.clone().sub(ctrlB.target)); const k2 = clamp(idleT / 3, 0, 1) * 0.02; sp2.theta += ((theta0 + Math.sin(performance.now() / 9000) * 0.42) - sp2.theta) * k2; sp2.phi += (phi0 - sp2.phi) * k2; camB.position.copy(ctrlB.target).add(new THREE.Vector3().setFromSpherical(sp2)); }
         ctrlB.update();
         compB.c.render(dt);
       }

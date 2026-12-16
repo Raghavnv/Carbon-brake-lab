@@ -86,8 +86,8 @@ function renderRunList() {
   $('runDesc').innerHTML = S.mode === 'track' ? `${esc(d.full)}. Reference: ${esc(d.refLap.label)} ${fmtLap(d.refLap.t)}. ${d.corners.some(c => c.pub) ? 'Corners marked <span class="tag pub">pub</span> carry published braking figures.' : 'Corner speeds are estimates <span class="tag est">est</span>.'}` : esc(d.desc);
   SL.v0.show(S.mode === 'test' && ['stop', 'fade'].includes(S.run)); SL.I.show(S.mode === 'test' && ['stop', 'fade'].includes(S.run));
 }
-const setSegMode = seg('.setup .sec-h .seg', 'mode', m => { S.mode = m; S.run = S.tests[m]; S.replay = null; renderRunList(); selectRun(S.run); });
-const setWet = seg('.setup [aria-label="Surface"]', 'wet', w => { S.env.wet = w === '1'; rebuild(); });
+const setSegMode = seg('#modeSeg', 'mode', m => { S.mode = m; S.run = S.tests[m]; S.replay = null; renderRunList(); selectRun(S.run); });
+const setWet = seg('#wetSeg', 'wet', w => { S.env.wet = w === '1'; rebuild(); });
 seg('#tscale', 'ts', v => { S.ts = +v; $('topRt').textContent = `${S.ts}×`; });
 seg('#teleWin', 'w', v => { tele.win = +v; });
 const setCamSeg = seg('#cams', 'cam', v => { S.cam = v; stage && stage.setCam(v); });
@@ -138,12 +138,14 @@ function rebuild() {
 }
 function updateStatic() {
   const car = S.car, name = S.replay ? S.replay.name : S.mode === 'track' ? trackById(S.run).name : TESTS[S.run].name;
-  $('stageTitle').innerHTML = `<em>Live twin</em>${esc(car.name)} <span>· ${esc(name)}</span>`;
-  $('discName').textContent = `${MATS[S.matA].short} · Ø${S.geo.D} × ${S.geo.t} mm · ${fmtN(sim.A.mass, 1)} kg`;
+  $('discName').textContent = `${MATS[S.matA].short} disc · Ø${S.geo.D} × ${S.geo.t} mm`;
+  $('ctxRunK').textContent = S.replay ? 'Replay' : S.mode === 'track' ? 'Circuit' : 'Test';
+  $('ctxRun').textContent = name; $('ctxCar').textContent = car.name;
+  buildThermo(); updateCtx();
   $('cmpRow').hidden = !sim.B;
   if (sim.B) { $('cmpName').textContent = `${sim.B.m.short} disc, same size`; $('cmpSw').style.background = sim.B.m.look.base; }
   $('hudRegenRow').hidden = !car.regen;
-  $('stripTitle').textContent = S.mode === 'track' && !S.replay ? 'Lap map' : S.replay ? 'Session' : 'Stops';
+  $('lapTabName').textContent = S.mode === 'track' && !S.replay ? 'Lap & corners' : S.replay ? 'Session' : 'Stops';
   renderRef();
   document.title = `${car.name} · ${name} · Carbon Brake Lab`;
 }
@@ -179,13 +181,13 @@ const statusCls = { ok: 'ok', warn: 'warn', crit: 'crit', cool: 'cool', heat: 'h
 function renderRail(force) {
   if (!sim) return;
   const A = sim.A, B = sim.B, m = A.m, spin = sim.v / (S.geo.D / 2000 * 1.7);
-  drawFace($('faceCv'), A, spinAng, spin, { thermal: S.thermal });
-  drawSection($('secCv'), A, { thermal: true });
+  if (tab === 'disc' || force) { drawFace($('faceCv'), A, spinAng, spin, { thermal: S.thermal }); drawSection($('secCv'), A, { thermal: true }); }
   const tcol = T => T > m.tMax ? 'var(--crit)' : T > m.optHi ? 'var(--warn)' : T < m.optLo ? 'var(--cool-2)' : 'var(--fg)';
   $('rTs').innerHTML = deg(A.Ts); $('rTs').style.color = tcol(A.Ts);
   $('rTc').innerHTML = deg(A.Tc);
   $('rMu').innerHTML = `${A.mu.toFixed(2)}<small>${A.fade < 0.97 ? ` ${fmtN((A.fade - 1) * 100)}%` : ''}</small>`; $('rMu').style.color = A.fade < 0.85 ? 'var(--crit)' : A.fade < 0.95 ? 'var(--warn)' : 'var(--fg)';
-  $('rPk').innerHTML = deg(A.peak);
+  $('rPk').innerHTML = `${fmtN(A.peak)}°`;
+  $('rMuSub').textContent = A.fade >= 0.95 ? 'pad grip on the disc' : A.Ts < m.optLo ? `${fmtN((1 - A.fade) * 100)}% down: disc too cold` : A.Ts > m.optHi ? `${fmtN((1 - A.fade) * 100)}% lost to heat fade` : `${fmtN((1 - A.fade) * 100)}% below peak grip`;
   $('rPad').innerHTML = deg(A.Tpad);
   $('rFl').innerHTML = `${fmtN(A.Tfluid)}<small>/ ${A.fluid.dry}°</small>`; const fr = clamp(A.Tfluid / A.fluid.dry, 0, 1); $('rFlBar').style.width = fr * 100 + '%'; $('rFlBar').style.background = fr > 0.85 ? 'var(--crit)' : fr > 0.7 ? 'var(--warn)' : 'var(--cool)';
   $('rIn').innerHTML = A.qin > 1e6 ? `${(A.qin / 1e6).toFixed(2)}<small>MW</small>` : `${fmtN(A.qin / 1000)}<small>kW</small>`;
@@ -196,10 +198,10 @@ function renderRail(force) {
   $('rPw').innerHTML = `${A.padWear < 0.01 ? A.padWear.toFixed(4) : A.padWear.toFixed(3)}<small>mm</small>`;
   const tot = Math.max(1, A.qconv + A.qvent + A.qrad);
   $('fConv').style.width = A.qconv / tot * 100 + '%'; $('fVent').style.width = A.qvent / tot * 100 + '%'; $('fRad').style.width = A.qrad / tot * 100 + '%';
-  $('rOut').textContent = `${fmtN(A.qout / 1000, 1)} kW out`;
+  $('rOut').textContent = `${fmtN(A.qout / 1000, 1)} kW leaving`; $('rOutT').textContent = `${fmtN(A.qout / 1000)} kW leaving by cooling`;
   $('chipsA').innerHTML = A.status().map(([t, c]) => `<span class="chip ${statusCls[c]}">${t}</span>`).join('');
   if (B) { const d = B.Ts - A.Ts; $('cmpV').innerHTML = `${fmtN(B.Ts)}°<small>${d >= 0 ? '+' : ''}${fmtN(d)}°</small>`; $('cmpSub').textContent = `μ ${B.mu.toFixed(2)} · ${B.status()[0][0].toLowerCase()} · ${fmtN(B.mass, 1)} kg`; }
-  $('nowText').innerHTML = narrative();
+  renderStory(); renderThermo(); updateCtx();
 }
 function narrative() {
   const A = sim.A, m = A.m, ph = sim.phase(), v = kmh(sim.v);
@@ -213,10 +215,155 @@ function renderLog(force) {
   if (!sim) return;
   const top = sim.events[0]; if (!force && top === lastEv) return; lastEv = top;
   $('log').innerHTML = sim.events.length ? sim.events.slice(0, 40).map(e => `<li class="${e.cls}"><time>${fmtClock(e.t)}</time><span>${esc(e.text)}</span></li>`).join('') : '<li class="empty">Nothing yet.</li>';
-  $('evCount').textContent = `${sim.events.length} events`;
+  $('evCount').textContent = sim.events.length;
+  if (!force && top && S.playing) toast(top);
   if (!force && gsap && !reduced) gsap.from('#log li:first-child', { opacity: 0, x: -8, duration: .35 });
 }
 const fmtClock = t => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, '0')}`; };
+
+
+/* ================================================================== story caption: what is happening to the brake, in words */
+const fmtP = q => q > 1e6 ? `${(q / 1e6).toFixed(2)} MW` : `${fmtN(q / 1000)} kW`;
+function glowWord(T) { return T > 1000 ? 'bright yellow-orange' : T > 850 ? 'orange' : T > 700 ? 'cherry red' : T > 550 ? 'dull red' : null; }
+let storyKey = '';
+function renderStory() {
+  const A = sim.A, m = A.m, ph = sim.phase(), v = kmh(sim.v), g = -sim.acc / G, glow = glowWord(A.Tmax);
+  let k, cls, h, p;
+  const win = `${m.optLo}–${m.optHi} °C`;
+  if (!S.playing && sim.t < 0.05) { k = 'Ready'; cls = ''; h = 'Press Run to start the twin'; p = `The ${m.short.toLowerCase()} disc starts at <b>${fmtN(A.Ts)} °C</b>. It grips best between <b>${win}</b>. The labels on the brake update live as it heats and cools.`; }
+  else if (A.Ts > m.tMax) { k = 'Over limit'; cls = 'crit'; h = `The disc is past its ${fmtN(m.tMax)} °C limit`; p = `At ${fmtN(A.Ts)} °C the friction material breaks down and wear speeds up${m.oxA ? ', and the carbon starts to oxidise' : ''}. Bigger ducts, a larger disc or a gentler brake bias would bring it back.`; }
+  else if (ph === 'Braking') {
+    k = 'Braking'; cls = 'heat';
+    h = `${fmtP(A.qin)} of heat going into the disc`;
+    p = `Braking at <b>${g.toFixed(1)} g</b> from ${fmtN(v)} km/h. The pads turn the car's speed into heat right at the rubbing surface, so the face (<b>${fmtN(A.Ts)} °C</b>) heats far faster than the core (${fmtN(A.Tc)} °C).`;
+    if (glow) p += ` Hot enough to glow <b>${glow}</b>.`;
+    if (A.fade < 0.9) p += A.Ts <= m.optHi ? ` The disc is not yet at its best temperature, so grip is down <b>${fmtN((1 - A.fade) * 100)}%</b>; this stop will warm it.` : ` Grip is down <b>${fmtN((1 - A.fade) * 100)}%</b> from heat fade, so the driver needs more pedal.`;
+  }
+  else if (ph === 'Stopped') { k = 'Heat soak'; cls = 'warn'; h = 'Stopped, so the heat has nowhere to go'; p = `With no airflow, the disc loses heat only by radiating it and by slow natural convection. The heat soaks into the caliper (${fmtN(A.Tcal)} °C) and the brake fluid (${fmtN(A.Tfluid)} °C).`; }
+  else if (ph === 'Descending') { k = 'Holding speed'; cls = 'heat'; h = 'A long descent, braking all the way'; p = `The brakes absorb the car's height energy continuously at ${fmtP(A.qin)}. The face sits at <b>${fmtN(A.Ts)} °C</b> and climbs while heat in is more than the ${fmtP(A.qout)} the air can take away.`; }
+  else {
+    k = A.Ts > m.optHi ? 'Cooling' : A.Ts < m.optLo ? 'Cold' : 'In window'; cls = A.Ts > m.optHi ? 'cool' : A.Ts < m.optLo ? 'cool' : 'ok';
+    h = A.Ts > m.optHi ? `${ph} · the air is pulling heat out` : A.Ts < m.optLo ? `${ph} · the disc is too cold to grip well` : `${ph} · the disc is in its working window`;
+    p = `At ${fmtN(v)} km/h the air takes <b>${fmtP(A.qout)}</b> away through the vanes and over the faces. The face is at <b>${fmtN(A.Ts)} °C</b> against a working window of ${win}.`;
+    if (A.qrad > 0.2 * A.qout) p += ` About ${fmtN(A.qrad / Math.max(1, A.qout) * 100)}% leaves as visible light.`;
+  }
+  const key = k + h; const kEl = $('storyK');
+  kEl.textContent = k; kEl.className = 'story-k ' + cls;
+  $('storyT').textContent = fmtClock(sim.t);
+  $('storyP').innerHTML = p;
+  if (key !== storyKey) { storyKey = key; $('storyH').textContent = h; if (gsap && !reduced) gsap.fromTo('#storyH', { opacity: 0, y: 4 }, { opacity: 1, y: 0, duration: .35 }); }
+  $('glowKey').hidden = !(A.Tmax > 450 && !S.thermal);
+}
+
+/* ================================================================== thermometer: disc temperature against the material's zones */
+let TH = null;
+function buildThermo() {
+  const m = MATS[S.matA], top = Math.ceil(m.tMax * 1.18 / 100) * 100, Y = T => (1 - clamp(T, 0, top) / top) * 100;
+  const zones = [
+    { n: 'Over limit', d: 'damage', lo: m.tMax, hi: top, c: 'var(--crit)', bg: 'rgba(255,90,90,.55)' },
+    { n: 'Hot', d: 'grip falls', lo: m.optHi, hi: m.tMax, c: 'var(--warn)', bg: 'rgba(242,193,78,.45)' },
+    { n: 'Working window', d: `${m.optLo}–${m.optHi} °C`, lo: m.optLo, hi: m.optHi, c: 'var(--ok)', bg: 'rgba(61,220,132,.4)' }
+  ];
+  if (m.optLo > 0) zones.push({ n: 'Cold', d: 'less grip', lo: 0, hi: m.optLo, c: 'var(--cool-2)', bg: 'rgba(54,195,239,.4)' });
+  const ticks = []; for (let T = 0; T <= top; T += top > 1000 ? 400 : 200) ticks.push(T);
+  $('thermo').innerHTML = `<div class="th-bar">${zones.map(z => `<i style="top:${Y(z.hi)}%;bottom:${100 - Y(z.lo)}%;background:${z.bg}"></i>`).join('')}</div>
+    ${zones.map((z, i) => `<div class="th-zone" data-i="${i}" style="top:${(Y(z.hi) + Y(z.lo)) / 2}%;--zc:${z.c}"><b>${z.n}</b>${z.d}</div>`).join('')}
+    <div class="th-peak" id="thPeak"></div><div class="th-mark" id="thMark"></div>`;
+  TH = { zones, Y, top };
+}
+function renderThermo() {
+  if (!TH) return; const A = sim.A;
+  $('thMark').style.top = TH.Y(A.Ts) + '%'; $('thPeak').style.top = TH.Y(A.Tmax) + '%';
+  const i = TH.zones.findIndex(z => A.Ts >= z.lo && A.Ts < z.hi);
+  $('thermo').querySelectorAll('.th-zone').forEach(el => el.classList.toggle('on', +el.dataset.i === (i < 0 ? 0 : i)));
+}
+
+/* ================================================================== callouts around the 3D brake */
+const ANNO = [
+  { k: 'disc', name: 'Disc face', val: A => deg(A.Ts), sub: A => `peak ${fmtN(A.Tmax)}° · core ${fmtN(A.Tc)}°`, cls: A => A.Ts > A.m.tMax ? 'crit' : A.Ts > A.m.optHi ? 'hot' : '' },
+  { k: 'pad', name: 'Brake pads', val: A => deg(A.Tpad), sub: A => `μ ${A.mu.toFixed(2)} · ${A.fade >= 0.95 ? 'full grip' : A.Ts < A.m.optLo ? 'cold, less grip' : A.Ts > A.m.optHi ? `heat fade −${fmtN((1 - A.fade) * 100)}%` : `grip −${fmtN((1 - A.fade) * 100)}%`}`, cls: A => A.fade < 0.85 && A.Ts > A.m.optHi ? 'crit' : A.Tpad > 600 ? 'hot' : '' },
+  { k: 'caliper', name: 'Caliper', val: A => deg(A.Tcal), sub: () => 'heat soaking from the pads', cls: A => A.Tcal > 250 ? 'hot' : '' },
+  { k: 'fluid', name: 'Brake fluid', val: A => deg(A.Tfluid), sub: A => `boils at ${A.fluid.dry} °C`, cls: A => A.Tfluid > A.fluid.dry - 40 ? 'crit' : A.Tfluid > A.fluid.dry * 0.7 ? 'hot' : '' },
+  { k: 'vanes', name: 'Cooling vanes', val: A => `${fmtN(A.qout / 1000)}<small> kW out</small>`, sub: A => `${fmtN(A.qvent / Math.max(1, A.qout) * 100)}% through the vanes`, cls: () => 'cool' }
+];
+const annoEl = $('anno'), annoSvg = $('annoSvg'), annoState = {};
+for (const a of ANNO) { const el = document.createElement('div'); el.className = 'al'; el.innerHTML = '<span></span><b></b><em></em>'; annoEl.appendChild(el); annoState[a.k] = { el, x: null, y: null }; }
+let annoTick = 0;
+function renderAnno(now) {
+  const pts = stage?.anchors?.(); if (!pts || S.thermal || $('studio').classList.contains('swapped')) { annoEl.style.opacity = 0; return; }
+  annoEl.style.opacity = 1;
+  const W = annoEl.clientWidth, H = annoEl.clientHeight, c = pts.bell, A = sim.A, text = now - annoTick > 150; if (text) annoTick = now;
+  const head = $('studio').querySelector('.studio-head').getBoundingClientRect(), box = annoEl.getBoundingClientRect();
+  const yMin = head.bottom - box.top + 16, story = $('story').getBoundingClientRect(), yMax = story.top - box.top - 70;
+  const xMax = W - (W > 900 ? 170 : 16);
+  // engineering-drawing style: labels sit in a column either side of the brake, leaders run out horizontally
+  const px = ANNO.map(a => pts[a.k].x), cx = (Math.min(...px) + Math.max(...px)) / 2, half = Math.max(...px.map(x => Math.abs(x - cx)));
+  const L = ANNO.map(a => { const p = pts[a.k], st = annoState[a.k], lw = st.el.offsetWidth || 150, lh = st.el.offsetHeight || 58;
+    const left = p.x < cx || (a.k === 'disc' && false);
+    let tx = left ? cx - half - 70 - lw : cx + half + 70;
+    tx = clamp(tx, 16, xMax - lw);
+    const ym = left ? yMax + 56 : H - 24;
+    return { a, p, st, left, tx, ym, ty: clamp(p.y - lh / 2, yMin, Math.max(yMin, ym - lh)), lw, lh }; });
+  const PRIO = ['disc', 'pad', 'fluid', 'vanes', 'caliper'];
+  for (const o of L) o.show = true;
+  for (const side of [true, false]) {
+    let col = L.filter(o => o.left === side);
+    // drop the least important labels when a column has no room for all of them
+    while (col.length > 1 && col.reduce((a, o) => a + o.lh + 10, 0) > col[0].ym - yMin) { const drop = col.reduce((w, o) => PRIO.indexOf(o.a.k) > PRIO.indexOf(w.a.k) ? o : w); drop.show = false; col = col.filter(o => o !== drop); }
+    col = col.sort((u, v) => u.ty - v.ty);
+    for (let i = 1; i < col.length; i++) col[i].ty = Math.max(col[i].ty, col[i - 1].ty + col[i - 1].lh + 10);
+    const over = col.length ? col[col.length - 1].ty + col[col.length - 1].lh - Math.max(yMin + 1, col[0].ym) : 0;
+    if (over > 0) for (const o of col) o.ty = Math.max(yMin, o.ty - over);
+  }
+  let svg = '';
+  for (const o of L) {
+    o.st.el.style.display = o.show ? '' : 'none'; if (!o.show) continue;
+    const st = o.st, k = st.x == null ? 1 : 0.18; st.x = st.x == null ? o.tx : st.x + (o.tx - st.x) * k; st.y = st.y == null ? o.ty : st.y + (o.ty - st.y) * k;
+    st.el.style.transform = `translate(${st.x.toFixed(1)}px, ${st.y.toFixed(1)}px)`;
+    if (text) { const cl = o.a.cls(A); st.el.className = 'al ' + cl; st.el.children[0].textContent = o.a.name; st.el.children[1].innerHTML = o.a.val(A); st.el.children[2].textContent = o.a.sub(A); }
+    const ex = o.left ? st.x + o.lw : st.x, ey = st.y + o.lh / 2, mx = ex + (o.left ? 1 : -1) * Math.max(14, Math.abs(o.p.x - ex) * 0.45), hot = st.el.classList.contains('hot') || st.el.classList.contains('crit');
+    svg += `<path class="${hot ? 'hot' : ''}" d="M${ex.toFixed(1)},${ey.toFixed(1)} L${mx.toFixed(1)},${ey.toFixed(1)} L${o.p.x.toFixed(1)},${o.p.y.toFixed(1)}"/><circle class="ring" cx="${o.p.x.toFixed(1)}" cy="${o.p.y.toFixed(1)}" r="6"/><circle cx="${o.p.x.toFixed(1)}" cy="${o.p.y.toFixed(1)}" r="2.5"/>`;
+  }
+  annoSvg.innerHTML = svg;
+}
+
+/* ================================================================== toasts for new events */
+function toast(e) {
+  const box = $('toasts'), el = document.createElement('div'); el.className = 'toast ' + e.cls; el.textContent = e.text; box.prepend(el);
+  while (box.children.length > 2) box.lastChild.remove();
+  if (gsap && !reduced) gsap.from(el, { opacity: 0, y: 8, duration: .3 });
+  setTimeout(() => { if (gsap && !reduced) gsap.to(el, { opacity: 0, duration: .4, onComplete: () => el.remove() }); else el.remove(); }, 5200);
+}
+
+/* ================================================================== run-bar summary */
+function updateCtx() {
+  $('ctxBrake').textContent = `${MATS[S.matA].short} · Ø${S.geo.D} mm`;
+  $('ctxEnv').textContent = `${S.env.wet ? 'Wet' : 'Dry'} · ${fmtN(S.env.amb)} °C${S.env.alt > 400 ? ` · ${fmtN(S.env.alt)} m` : ''}`;
+}
+
+/* ================================================================== analysis tabs */
+let tab = 'tele';
+const tabs = [...document.querySelectorAll('.tabs [role=tab]')];
+function setTab(t) {
+  tab = t; tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  document.querySelectorAll('.tabpanel').forEach(p => p.hidden = p.dataset.panel !== t);
+  $('teleLegend').hidden = $('teleWin').hidden = t !== 'tele';
+  requestAnimationFrame(() => { if (!sim) return; if (t === 'tele') tele.draw(sim.t); if (t === 'disc') renderRail(true); if (t === 'lap') { renderStrip(); renderCorners(true); } });
+}
+tabs.forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+/* ================================================================== setup drawer */
+const drawer = $('drawer'), scrim = $('scrim');
+function openDrawer(sec) {
+  drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); scrim.hidden = false;
+  const el = $('sec-' + sec); if (el) { setTimeout(() => { el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }, 120); }
+  setTimeout(() => (el?.querySelector('select,input,button') || $('drawerClose')).focus({ preventScroll: true }), 380);
+}
+function closeDrawer() { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); scrim.hidden = true; }
+document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openDrawer(b.dataset.open)));
+$('drawerClose').addEventListener('click', closeDrawer); scrim.addEventListener('click', closeDrawer);
+$('drawerGo').addEventListener('click', () => { closeDrawer(); setPlaying(true); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && drawer.classList.contains('open')) closeDrawer(); });
 
 /* ================================================================== lap strip and corner table */
 function tColor(T) { return rgbStr(ramp(THERMAL, T)); }
@@ -317,19 +464,20 @@ function frame(now) {
   if (!visible) return;
   stage && stage.render(sim, dtR, { playing: S.playing, ts: S.ts, omega });
   renderHUD();
-  if (now - lastRail > 90) { lastRail = now; renderRail(); renderLog(); renderCorners(); renderStrip(); tele.draw(sim.t); }
+  renderAnno(now);
+  if (now - lastRail > 90) { lastRail = now; renderRail(); renderLog(); if (tab === 'lap') { renderCorners(); renderStrip(); } if (tab === 'tele') tele.draw(sim.t); }
 }
 
 /* ================================================================== 3-D stage (separate module so the console still works without WebGL) */
 function load3D() {
   $('loadTxt').textContent = 'Loading 3D engine';
   import('./scene/stage3d.js').then(async m => {
-    stage = await m.createStage({ main: $('trackCv'), pip: $('brakeCv'), pipBox: $('pip'), stageEl: $('stage'), onStatus: t => $('loadTxt').textContent = t });
+    stage = await m.createStage({ main: $('trackCv'), pip: $('brakeCv'), onStatus: t => $('loadTxt').textContent = t });
     stage.setCar(S.car); stage.setRun(sim, sim.track || null, S.replay ? 'replay' : S.mode); stage.setBrake({ mat: S.matA, D: S.geo.D, t: S.geo.t, car: S.car }); stage.setCam(S.cam); stage.setThermal(S.thermal);
     const ld = $('loading'); if (gsap && !reduced) gsap.to(ld, { opacity: 0, duration: .6, onComplete: () => ld.hidden = true }); else ld.hidden = true;
   }).catch(err => { console.error(err); $('loadTxt').textContent = '3D view unavailable on this device. The twin still runs.'; $('loading').querySelector('i').hidden = true; });
 }
-$('pip').addEventListener('click', () => { $('stage').classList.toggle('swapped'); stage && stage.swap(); });
+$('swapBtn').addEventListener('click', () => { $('studio').classList.toggle('swapped'); $('trackview').classList.toggle('swapped'); stage && stage.swap(); });
 
 /* ================================================================== public API for the other modules */
 export const app = {
@@ -357,7 +505,7 @@ window.brakeLab = app;
 
 /* ================================================================== boot */
 selectCar('f1-2025', true); renderRunList(); selectRun('monza'); setPlaying(false);
-route(); requestAnimationFrame(frame);
+setTab("tele"); route(); requestAnimationFrame(frame);
 import('gsap').then(m => { gsap = m.gsap || m.default; window.gsap = gsap; intro(); }).catch(() => {});
-function intro() { if (reduced || !gsap) return; gsap.from('.sim > *', { opacity: 0, y: 14, duration: .7, stagger: .07, ease: 'power3.out', clearProps: 'all' }); }
+function intro() { if (reduced || !gsap) return; gsap.from('.runbar, .studio, .hero-side > *, .analysis', { opacity: 0, y: 14, duration: .7, stagger: .07, ease: 'power3.out', clearProps: 'all' }); }
 load3D();

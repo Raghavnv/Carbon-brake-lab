@@ -219,6 +219,17 @@ export function buildBrake(o, renderer) {
   const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.035, Ro * 1.25, 0.03), upMat); arm1.position.set(-Ri * 0.4, Ro * 0.55, -t / 2 - 0.05); fixed.add(arm1);
   const arm2 = arm1.clone(); arm2.position.y = -Ro * 0.55; fixed.add(arm2);
   parts.cal = cal; parts.disc = disc; parts.upright = [upr, arm1, arm2];
+  // anchor points for the on-screen annotations (none of them spin)
+  const anchor = (parent, x, y, z) => { const a = new THREE.Object3D(); a.position.set(x, y, z); parent.add(a); return a; };
+  const ca = o.calAngle ?? Math.PI / 2, rp = (pr0 + pr1) / 2;
+  parts.anchors = {
+    disc: anchor(fixed, Math.cos(ca + Math.PI * 0.85) * rp, Math.sin(ca + Math.PI * 0.85) * rp, t / 2 + 0.001),
+    vanes: anchor(fixed, Math.cos(ca + Math.PI * 1.35) * Ro, Math.sin(ca + Math.PI * 1.35) * Ro, 0),
+    bell: anchor(fixed, 0, 0, t * 0.55 + depth / 2 + 0.008),
+    caliper: anchor(cal, (cr0 + cr1) / 2, -span * 0.35 * (cr0 + cr1) / 2, zc + cw / 2 + 0.004),
+    pad: anchor(cal, Math.cos(pspan + 0.02) * rp, Math.sin(pspan + 0.02) * rp, t / 2 + padThk * 0.5),
+    fluid: anchor(cal, Math.cos(-span * 1.2) * (cr1 + 0.05), Math.sin(-span * 1.2) * (cr1 + 0.05), -zc - 0.04)
+  };
   root.traverse(o2 => { if (o2.isMesh) { o2.castShadow = true; o2.receiveShadow = true; } });
 
   /* live update from the thermal model */
