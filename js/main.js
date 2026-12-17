@@ -507,5 +507,5 @@ window.brakeLab = app;
 selectCar('f1-2025', true); renderRunList(); selectRun('monza'); setPlaying(false);
 setTab("tele"); route(); requestAnimationFrame(frame);
 import('gsap').then(m => { gsap = m.gsap || m.default; window.gsap = gsap; intro(); }).catch(() => {});
-function intro() { if (reduced || !gsap) return; gsap.from('.runbar, .studio, .hero-side > *, .analysis', { opacity: 0, y: 14, duration: .7, stagger: .07, ease: 'power3.out', clearProps: 'all' }); }
+function intro() { if (reduced || !gsap) return; gsap.from('.page-lead, .runbar, .studio, .tiles > *, .trackview, .analysis', { opacity: 0, y: 14, duration: .7, stagger: .07, ease: 'power3.out', clearProps: 'all' }); }
 load3D();

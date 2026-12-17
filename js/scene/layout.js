@@ -39,8 +39,14 @@ export function trackLayout(track, ds = 2) {
   for (let i = 0; i < n; i++) { minx = Math.min(minx, x[i]); maxx = Math.max(maxx, x[i]); miny = Math.min(miny, y[i]); maxy = Math.max(maxy, y[i]); }
   const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
   for (let i = 0; i <= n; i++) { x[i] -= cx; y[i] -= cy; }
+  // heading at each node from a centred difference over ±3 nodes, so it changes smoothly instead of jumping per segment
+  const hn = new Float64Array(n + 1), kk = new Float64Array(n + 1), W3 = 3;
+  for (let i = 0; i <= n; i++) { const a = ((i - W3) % n + n) % n, b = (i + W3) % n; hn[i] = Math.atan2(y[b] - y[a], x[b] - x[a]); }
+  for (let i = 0; i <= n; i++) { const a = ((i - 1) % n + n) % n, b = (i + 1) % n; let d = hn[b] - hn[a]; d = Math.atan2(Math.sin(d), Math.cos(d)); kk[i] = d / (2 * ds); }
   const out = { n, ds, L, x, y, k, w: maxx - minx, h: maxy - miny,
-    at(s) { const f = (((s % L) + L) % L) / ds, i = Math.floor(f) % n, t = f - Math.floor(f); return { x: x[i] + (x[i + 1] - x[i]) * t, y: y[i] + (y[i + 1] - y[i]) * t, h: Math.atan2(y[i + 1] - y[i], x[i + 1] - x[i]) }; } };
+    at(s) { const f = (((s % L) + L) % L) / ds, i = Math.floor(f) % n, t = f - Math.floor(f);
+      let dh = hn[i + 1] - hn[i]; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      return { x: x[i] + (x[i + 1] - x[i]) * t, y: y[i] + (y[i + 1] - y[i]) * t, h: hn[i] + dh * t, k: kk[i] + (kk[i + 1] - kk[i]) * t }; } };
   track._layout = out; return out;
 }
 

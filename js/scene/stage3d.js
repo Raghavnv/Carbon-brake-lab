@@ -1,6 +1,7 @@
 /* The 3-D stage: a track scene (car on the circuit, or on a test straight) and a brake studio close-up,
    each with its own WebGL renderer, HDR lighting, shadows, bloom and an infrared camera mode. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -139,15 +140,24 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
       let ok = true; for (const q of samp) if ((q.x - x) ** 2 + (q.y - y) ** 2 < (hw + 20) ** 2) { ok = false; break; }
       if (ok) pts.push([x, y, 0.7 + r() * 0.8, r()]);
     }
-    const trunkG = new THREE.CylinderGeometry(0.18, 0.28, 3, 6); trunkG.translate(0, 1.5, 0);
-    const crownG = new THREE.ConeGeometry(2.2, 7, 8); crownG.translate(0, 6, 0);
-    const crown2 = new THREE.IcosahedronGeometry(2.6, 1); crown2.translate(0, 5.2, 0);
-    const tm = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), pts.length);
-    const cm = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: 0x2f4a26, roughness: 0.95 }), pts.length);
-    const cm2 = new THREE.InstancedMesh(crown2, new THREE.MeshStandardMaterial({ color: 0x3d5a2c, roughness: 0.95, flatShading: true }), pts.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+    const trunkG = new THREE.CylinderGeometry(0.16, 0.3, 3.4, 7); trunkG.translate(0, 1.7, 0);
+    // broadleaf crown: a smooth sphere pushed out by layered noise so it reads as foliage clumps, not a faceted ball
+    const crown2 = new THREE.IcosahedronGeometry(2.7, 4), pa = crown2.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); const n = v.clone().normalize();
+      const d = 1 + 0.16 * Math.sin(n.x * 5.1 + n.y * 3.3) * Math.cos(n.z * 4.7) + 0.09 * Math.sin(n.x * 11 + n.z * 9.4 + n.y * 7) + 0.05 * Math.sin(n.y * 19 + n.x * 17);
+      v.copy(n).multiplyScalar(2.7 * d); v.y *= 0.82; pa.setXYZ(i, v.x, v.y, v.z); }
+    crown2.computeVertexNormals(); crown2.translate(0, 5.6, 0);
+    // conifer: three stacked, slightly drooping tiers
+    const tiers = [[2.4, 3.2, 3.6], [1.9, 2.8, 5.4], [1.3, 2.6, 7.2]].map(([r, h, y]) => { const g = new THREE.ConeGeometry(r, h, 14, 2); const p2 = g.attributes.position; for (let i = 0; i < p2.count; i++) { const yy = p2.getY(i); if (yy < -h / 2 + 0.01) p2.setY(i, yy - 0.25 * Math.sin(Math.atan2(p2.getZ(i), p2.getX(i)) * 7) ** 2); } g.computeVertexNormals(); g.translate(0, y, 0); return g; });
+    const crownG = mergeGeometries(tiers);
+    const tm = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 }), pts.length);
+    const cm = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }), pts.length);
+    const cm2 = new THREE.InstancedMesh(crown2, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), pts.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
     const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-    pts.forEach(([x, y, s, k], i) => { ps.set(x, 0, -y); sc.set(s, s * (0.8 + k * 0.5), s); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), k * 6); m4.compose(ps, q, sc); tm.setMatrixAt(i, m4); if (k < 0.55) { cm.setMatrixAt(i, m4); cm2.setMatrixAt(i, hide); } else { cm2.setMatrixAt(i, m4); cm.setMatrixAt(i, hide); } });
+    pts.forEach(([x, y, s, k], i) => { ps.set(x, 0, -y); sc.set(s, s * (0.8 + k * 0.5), s); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), k * 6); m4.compose(ps, q, sc); tm.setMatrixAt(i, m4);
+      col.setHSL(0.24 + (k * 7.3 % 1) * 0.08, 0.32 + (k * 3.1 % 1) * 0.18, 0.16 + (k * 5.7 % 1) * 0.1); cm.setColorAt(i, col); cm2.setColorAt(i, col);
+      if (k < 0.4) { cm.setMatrixAt(i, m4); cm2.setMatrixAt(i, hide); } else { cm2.setMatrixAt(i, m4); cm.setMatrixAt(i, hide); } });
     for (const o of [tm, cm, cm2]) { o.castShadow = false; o.receiveShadow = true; o.userData.irT = 18; world.add(o); }
   }
   function grandstand() {
@@ -295,13 +305,19 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
         const s = sim.s, p = lay.at(s), h = p.h;
         if (api._lastP && Math.hypot(p.x - api._lastP.x, p.y - api._lastP.y) > 100) { camInit = false; api._lastCp = null; } api._lastP = p;
         carObj.root.position.set(p.x, 0, -p.y); carObj.root.rotation.y = h - Math.PI / 2;
-        // squat and pitch under braking
-        const pitch = clamp(-sim.acc / 9.81, -1, 6) * 0.004; carObj.root.children[0].rotation.x = -pitch;
+        // body motion: dive under braking, squat under power, roll away from the corner (softer on road cars)
+        const soft = carSpec && ['f1', 'proto'].includes(carSpec.body) ? 0.35 : carSpec?.cls === 'gt3' ? 0.6 : 1;
+        const latG = clamp(sim.v * sim.v * (p.k || 0) / 9.81, -4, 4), lonG = clamp(-sim.acc / 9.81, -1.5, 6);
+        const k1 = 1 - Math.exp(-dt * 6); api._pitch = (api._pitch || 0) + (lonG * 0.006 * soft - (api._pitch || 0)) * k1; api._roll = (api._roll || 0) + (-latG * 0.022 * soft - (api._roll || 0)) * k1;
+        carObj.body.rotation.x = -api._pitch; carObj.body.rotation.z = api._roll;
+        // steering from path curvature (Ackermann angle, exaggerated a little so it reads on screen)
+        const wb = carSpec?.body === 'f1' ? 3.6 : 2.8, st = clamp(Math.atan(wb * (p.k || 0)) * 1.6, -0.5, 0.5);
+        api._steer = (api._steer || 0) + (st - (api._steer || 0)) * (1 - Math.exp(-dt * 10)); carObj.steer(api._steer);
         const da = o.omega * dt * Math.min(o.ts, 1) * (o.playing ? 1 : 0); carObj.spinWheels(da > 0.5 ? 0.5 + Math.random() * 0.4 : da);
         for (const w of carObj.wheels) w.brake.update(w.front ? d : R, o.omega, thermal);
         carObj.setBrakeLight(sim.b > 0.03 ? 1 : 0);
         // camera
-        if (!camInit || api._hs == null) api._hs = h; else { let dh = h - api._hs; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); api._hs += dh * (1 - Math.exp(-dt * 5)); }
+        if (!camInit || api._hs == null || dt > 0.05) api._hs = h; else { let dh = h - api._hs; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); api._hs += dh * (1 - Math.exp(-dt * 4)); }
         const hs = api._hs, fwd = new THREE.Vector3(Math.cos(hs), 0, -Math.sin(hs)), left = new THREE.Vector3(-Math.sin(hs), 0, -Math.cos(hs)), cp = carObj.root.position;
         let pos, look; const k = camInit ? 1 - Math.exp(-dt * 6) : 1;
         switch (camMode) {
@@ -313,7 +329,11 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
           default: { const big = carSpec && !['f1', 'proto'].includes(carSpec.body); pos = cp.clone().addScaledVector(fwd, big ? -6.6 : -5.6).setY(big ? 2.2 : 1.75); look = cp.clone().addScaledVector(fwd, 3.5).setY(0.75); }
         }
         if (camMode !== 'orbit') {
-          camPos.copy(pos); camLook.copy(look);
+          // smooth the camera offset relative to the car (not its world position), so it never trails behind at speed
+          const offT = pos.clone().sub(cp), lookT = look.clone().sub(cp);
+          if (!camInit || !api._off) { api._off = offT; api._lookOff = lookT; }
+          else { const kc = dt > 0.05 ? 1 : 1 - Math.exp(-dt * 3.5); api._off.lerp(offT, kc); api._lookOff.lerp(lookT, kc); }
+          camPos.copy(cp).add(api._off); camLook.copy(cp).add(api._lookOff);
           cam.position.copy(camPos); cam.lookAt(camLook); camInit = true; api._lastCp = cp.clone();
         }
         const fov = camMode === 'wheel' ? 38 : 42 + clamp(sim.v / 90, 0, 1) * 8; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * 0.08; cam.updateProjectionMatrix(); }

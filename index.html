@@ -37,6 +37,10 @@
 <!-- ================================================================ SIMULATOR -->
 <section id="view-simulator" class="view sim-view">
   <!-- run bar: what is being simulated, and the transport controls -->
+  <div class="page-lead">
+    <h1>Brake thermal twin</h1>
+    <p>Choose a vehicle and a circuit or brake test, then press <b>Run twin</b>. The model works out how hot every part of the brake gets, second by second, and explains what it means.</p>
+  </div>
   <div class="runbar">
     <div class="ctx" role="group" aria-label="Simulation setup">
       <button type="button" class="pill" data-open="car"><span class="pill-k">Vehicle</span><b id="ctxCar">—</b></button>
@@ -53,6 +57,10 @@
     </div>
   </div>
 
+  <header class="sec-intro">
+    <span class="sec-num">01</span>
+    <div><h2>The brake, up close</h2><p>A live 3D model of the front-left brake. The labels show what each part is and its temperature right now. The bar on the right shows whether the disc is in its working range, and the caption at the bottom explains what is happening. Drag to look around.</p></div>
+  </header>
   <div class="hero">
     <!-- the brake: the main subject -->
     <div class="studio" id="studio">
@@ -74,8 +82,24 @@
       <div class="loading" id="loading"><div class="ld"><span id="loadTxt">Loading 3D engine</span><i></i></div></div>
     </div>
 
-    <!-- the car on track and the four numbers that matter -->
-    <div class="hero-side">
+  </div>
+
+  <header class="sec-intro">
+    <span class="sec-num">02</span>
+    <div><h2>Four numbers that matter</h2><p>If you only watch one thing, watch these. Together they tell you whether the brakes are working well or are about to give up.</p></div>
+  </header>
+  <div class="tiles">
+    <div class="tile hot"><span>Disc face temperature</span><b id="rTs">–</b><em>peak so far <i id="rPk">–</i></em><p>How hot the rubbing surface is. Each disc material has a range where it grips best; too cold or too hot and grip drops.</p></div>
+    <div class="tile"><span>Friction μ</span><b id="rMu">–</b><em id="rMuSub">grip from the pads</em><p>How hard the pads grip the disc. Higher means more stopping force for the same pedal push.</p></div>
+    <div class="tile"><span>Heat going in</span><b id="rIn">–</b><em id="rOutT">–</em><p>The car's speed being turned into heat. Under hard braking this can be several megawatts, briefly more than the engine's power.</p></div>
+    <div class="tile"><span>Brake fluid</span><b id="rFl">–</b><div class="mini"><i id="rFlBar"></i></div><p>Fluid that carries the pedal force. If it boils, the pedal goes soft, so it must stay well below its boiling point.</p></div>
+  </div>
+
+  <header class="sec-intro">
+    <span class="sec-num">03</span>
+    <div><h2>The car on track</h2><p>The same run seen from outside. The car brakes, turns and accelerates exactly as the model predicts. The bars show pedal inputs, and the circle at the bottom right shows braking force in g. Use the buttons to change the camera.</p></div>
+  </header>
+  <div class="hero hero-track">
       <div class="trackview" id="trackview">
         <div class="slot small-slot"><canvas id="trackCv" aria-label="3D view of the car on track"></canvas></div>
         <div class="tv-top">
@@ -92,15 +116,12 @@
         <div class="tv-foot"><span id="hudG">0.00 g</span><span id="hudInfo"></span></div>
         <div class="cams" role="group" aria-label="Camera" id="cams"><button type="button" data-cam="chase" aria-pressed="true">Chase</button><button type="button" data-cam="side">Side</button><button type="button" data-cam="low">Low</button><button type="button" data-cam="wheel">Wheel</button><button type="button" data-cam="top">Top</button><button type="button" data-cam="orbit">Free</button></div>
       </div>
-      <div class="tiles">
-        <div class="tile hot"><span>Disc face</span><b id="rTs">–</b><em>peak <i id="rPk">–</i></em></div>
-        <div class="tile"><span>Friction μ</span><b id="rMu">–</b><em id="rMuSub">grip from the pads</em></div>
-        <div class="tile"><span>Heat in</span><b id="rIn">–</b><em id="rOutT">–</em></div>
-        <div class="tile"><span>Brake fluid</span><b id="rFl">–</b><div class="mini"><i id="rFlBar"></i></div></div>
-      </div>
-    </div>
   </div>
 
+  <header class="sec-intro">
+    <span class="sec-num">04</span>
+    <div><h2>Analysis</h2><p>The detail behind the numbers, one subject at a time. Pick a tab.</p></div>
+  </header>
   <!-- analysis: one subject at a time -->
   <div class="card analysis">
     <div class="tabs" role="tablist" aria-label="Analysis">
@@ -114,9 +135,10 @@
       <div class="seg sm" id="teleWin" role="group" aria-label="Time window"><button type="button" data-w="30">30 s</button><button type="button" data-w="60" aria-pressed="true">60 s</button><button type="button" data-w="180">3 min</button></div>
     </div>
 
-    <div class="tabpanel" data-panel="tele"><canvas id="teleCv" aria-label="Stacked telemetry: speed, pedals, temperatures, friction and heat"></canvas></div>
+    <div class="tabpanel" data-panel="tele"><p class="tab-note">The last 60 seconds as scrolling graphs: speed, pedals, temperatures, and grip with heat input. Hover to read exact values at any moment.</p><canvas id="teleCv" aria-label="Stacked telemetry: speed, pedals, temperatures, friction and heat"></canvas></div>
 
     <div class="tabpanel" data-panel="disc" hidden>
+      <p class="tab-note">What is happening inside the disc material: where the heat is, how it leaves, and how much life the disc and pads are using up.</p>
       <div class="disc-grid">
         <figure class="fig"><canvas id="faceCv" aria-label="Disc face temperature map"></canvas><figcaption><b>Face</b> Temperature across the rubbing surface. The pads sit in the dashed band; the outer edge runs hotter because it slides faster.</figcaption></figure>
         <figure class="fig"><canvas id="secCv" aria-label="Disc cross-section temperature map"></canvas><figcaption><b>Cross-section</b> Heat enters at the faces and soaks inward towards the cooling vanes. A big difference between face and core means high thermal stress.</figcaption></figure>
@@ -142,14 +164,15 @@
     </div>
 
     <div class="tabpanel" data-panel="lap" hidden>
+      <p class="tab-note">The circuit map with each braking zone coloured by how hot the disc got there, the speed through the lap, and a corner-by-corner table. Green figures beneath the model's are published real-world values.</p>
       <div class="lap-head"><span class="hint" id="lapInfo"></span></div>
       <canvas class="trackstrip" id="stripCv" aria-label="Lap map and speed against distance, braking zones coloured by peak disc temperature"></canvas>
       <div class="table-wrap"><table id="cornerTbl"></table></div>
     </div>
 
-    <div class="tabpanel" data-panel="log" hidden><ul class="log" id="log"></ul></div>
+    <div class="tabpanel" data-panel="log" hidden><p class="tab-note">Everything notable that has happened in this run, newest first: glowing, fade, fluid warnings, laps and stops.</p><ul class="log" id="log"></ul></div>
 
-    <div class="tabpanel" data-panel="ref" hidden><div class="ref" id="refPanel"></div></div>
+    <div class="tabpanel" data-panel="ref" hidden><p class="tab-note">Real-world facts and sources behind this circuit or test, so you can check the model against them.</p><div class="ref" id="refPanel"></div></div>
   </div>
 
   <!-- setup drawer -->

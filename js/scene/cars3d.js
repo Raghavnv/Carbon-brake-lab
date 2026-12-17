@@ -31,7 +31,7 @@ function carbonTex() {
   return (mats._carbon = t);
 }
 const M = {
-  paint: col => new THREE.MeshPhysicalMaterial({ color: col, metalness: 0.15, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.9 }),
+  paint: col => new THREE.MeshPhysicalMaterial({ color: col, metalness: 0.0, roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.1, envMapIntensity: 0.4 }),
   carbon: () => mats.carbon ||= new THREE.MeshPhysicalMaterial({ map: carbonTex(), metalness: 0.3, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.08 }),
   black: () => mats.black ||= new THREE.MeshStandardMaterial({ color: 0x0c0d0f, metalness: 0.2, roughness: 0.6 }),
   glass: () => mats.glass ||= new THREE.MeshPhysicalMaterial({ color: 0x0b1118, metalness: 0.2, roughness: 0.04, transparent: true, opacity: 0.82, clearcoat: 1, envMapIntensity: 1.6 }),
@@ -104,7 +104,8 @@ function wheel({ R, w, rimR, spokes = 10, rimCol, band }) {
   const rm = M.rim(rimCol);
   const barrel = mesh(new THREE.CylinderGeometry(rimR, rimR, w * 0.94, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x3a3e44, metalness: 0.8, roughness: 0.45, side: THREE.DoubleSide })); barrel.rotation.z = Math.PI / 2; spin.add(barrel);
   const lip = mesh(new THREE.TorusGeometry(rimR, 0.008, 8, 64), rm); lip.rotation.y = Math.PI / 2; lip.position.x = w / 2 - 0.01; spin.add(lip);
-  const sg = new THREE.BoxGeometry(0.018, rimR * 0.82, 0.03); sg.translate(0, rimR * 0.5, 0);
+  const spokeW = spokes <= 6 ? 0.075 : 0.034;
+  const sg = new THREE.CylinderGeometry(spokeW * 0.35, spokeW * 0.5, rimR * 0.84, 4); sg.scale(1, 1, 1); sg.translate(0, rimR * 0.5, 0);
   for (let i = 0; i < spokes; i++) { const s = mesh(sg, rm); s.rotation.x = i / spokes * Math.PI * 2; s.position.x = w / 2 - 0.035; spin.add(s); }
   const hub = mesh(new THREE.CylinderGeometry(rimR * 0.2, rimR * 0.24, 0.05, 24), rm); hub.rotation.z = Math.PI / 2; hub.position.x = w / 2 - 0.035; spin.add(hub);
   const nut = mesh(new THREE.CylinderGeometry(rimR * 0.09, rimR * 0.09, 0.04, 6), M.chrome()); nut.rotation.z = Math.PI / 2; nut.position.x = w / 2 - 0.01; spin.add(nut);
@@ -226,6 +227,23 @@ function bodyBox(car, P, kind) {
   g.add(box(D.W * 1.7, 0.08, 0.2, M.black(), 0, 0.22, -Lh + 0.12));
   if (kind === 'stock') { const sp = box(1.7, 0.2, 0.02, M.carbon(), 0, D.tail + 0.08, Lh - 0.12); sp.rotation.x = -0.3; g.add(sp); g.add(box(1.9, 0.02, 0.35, M.carbon(), 0, 0.12, -Lh - 0.05)); }
   if (car.id === 'rs6' || kind === 'suv') for (const sx of [-1, 1]) g.add(box(0.05, 0.03, 1.4, M.chrome(), sx * D.W * 0.7, D.H + 0.02, 0.35));
+  // detail that makes a box read as a car: mirrors, grille, sills, pillars, shut lines, plates, exhausts
+  const trim = M.black(), line = new THREE.MeshStandardMaterial({ color: 0x060708, roughness: 0.9 });
+  const mirZ = D.box ? D.cabin[0] + 0.2 : D.cabin[0] + 0.35, mirY = D.hood + (D.box ? 0.35 : 0.12);
+  for (const sx of [-1, 1]) {
+    const arm = box(0.12, 0.03, 0.06, trim, sx * (D.W + 0.04), mirY, mirZ); g.add(arm);
+    const cap = mesh(new THREE.SphereGeometry(1, 16, 10), P); cap.scale.set(0.09, 0.06, 0.07); cap.position.set(sx * (D.W + 0.12), mirY + 0.02, mirZ + 0.02); g.add(cap);
+    g.add(box(0.03, 0.07, D.wb - 2 * D.R - 0.1, trim, sx * (D.W - 0.005), 0.24, (zf + zr) / 2));                         // sill
+    if (!D.box) g.add(box(0.012, D.H - D.hood - 0.06, 0.08, trim, sx * D.W * 0.82, (D.H + D.hood) / 2, (D.cabin[0] + D.cabin[1]) / 2 - 0.1)); // B-pillar
+    for (const z of D.box ? [D.cabin[0] + 0.2, D.cabin[0] + 1.3] : [D.cabin[0] + 0.05, (D.cabin[0] + D.cabin[1]) / 2 - 0.1, D.cabin[1] - 0.15]) g.add(box(0.004, D.hood - 0.3, 0.006, line, sx * (D.W + 0.002), (D.hood + 0.3) / 2, z)); // door shut lines
+    for (const z of [D.cabin[0] + 0.55, (D.cabin[0] + D.cabin[1]) / 2 + 0.4]) g.add(box(0.02, 0.025, 0.14, M.chrome(), sx * (D.W + 0.01), D.hood - 0.12, z)); // handles
+  }
+  g.add(box(D.W * 1.1, D.nose * 0.32, 0.03, line, 0, D.nose * 0.55, -Lh + 0.02));                                     // grille
+  for (const sx of [-1, 1]) { const gl2 = box(D.W * 0.5, 0.012, 0.03, M.chrome(), 0, D.nose * (0.45 + 0.1 * (sx + 1)), -Lh + 0.005); g.add(gl2); }
+  const plate = new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.5 });
+  g.add(box(0.52, 0.11, 0.01, plate, 0, 0.36, -Lh - 0.005)); g.add(box(0.52, 0.11, 0.01, plate, 0, D.tail * 0.6, Lh + 0.005));
+  g.add(box(D.W * 1.7, 0.1, 0.06, trim, 0, 0.3, Lh - 0.02));                                                          // rear diffuser / bumper
+  for (const sx of [-1, 1]) { const ex = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 20), M.chrome()); ex.rotation.x = Math.PI / 2; ex.position.set(sx * D.W * 0.55, 0.24, Lh + 0.02); g.add(ex); }
   // wheel-arch shadows
   for (const sx of [-1, 1]) for (const z of [zf, zr]) { const a = mesh(new THREE.CylinderGeometry(D.R + 0.06, D.R + 0.06, 0.2, 32, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x050505, side: THREE.DoubleSide, roughness: 1 })); a.rotation.z = Math.PI / 2; a.position.set(sx * (D.W - 0.12), D.R, z); g.add(a); }
   return { g, wheels: { zf, zr, xf: D.W - 0.17, xr: D.W - 0.17, R: D.R, wf: 0.26, wr: 0.28, rimR: Math.max(0.22, D.R * 0.66), spokes: 5, rimCol: 0x8d939a } };
@@ -264,9 +282,13 @@ export async function buildCar(car, renderer, brakeSpec) {
   const caliper = brakeSpec.mat === 'ccm' ? 0xe3b51c : brakeSpec.mat === 'cc' ? 0x2b3036 : 0xb8322c;
   for (const [i, [front, sx]] of [[true, -1], [true, 1], [false, -1], [false, 1]].entries()) {
     const z = front ? W.zf : W.zr, x = front ? W.xf : W.xr, R = W.R;
-    let spin;
-    if (b.glbWheels) { spin = b.glbWheels[i]; }
-    else { const w = wheel({ R, w: front ? W.wf : W.wr, rimR: W.rimR, spokes: W.spokes, rimCol: W.rimCol, band: W.band }); w.g.position.set(sx * x, R, z); if (sx < 0) w.g.rotation.y = Math.PI; root.add(w.g); spin = w.spin; }
+    let spin, steerObj, steerBase = 0;
+    if (b.glbWheels) {
+      spin = b.glbWheels[i];
+      // put a pivot at the wheel centre so the front wheels can steer without disturbing their spin
+      const par = spin.parent, pv = new THREE.Group(); pv.position.copy(spin.position); par.add(pv); spin.position.set(0, 0, 0); pv.add(spin); steerObj = pv;
+    }
+    else { const w = wheel({ R, w: front ? W.wf : W.wr, rimR: W.rimR, spokes: W.spokes, rimCol: W.rimCol, band: W.band }); w.g.position.set(sx * x, R, z); if (sx < 0) w.g.rotation.y = Math.PI; steerBase = w.g.rotation.y; root.add(w.g); spin = w.spin; steerObj = w.g; }
     const D = front ? brakeSpec.D : brakeSpec.D * 0.92, t = front ? brakeSpec.t : brakeSpec.t * 0.85;
     const Ro = Math.min(D / 2000, W.rimR - 0.04);
     const br = buildBrake({ D: Ro * 2000, t, mat: brakeSpec.mat, detail: 'low', caliper, calAngle: (sx < 0 ? 0 : Math.PI) + (front ? 0.25 : -0.25) * (sx < 0 ? 1 : -1), logo: false, pistons: front ? 6 : 4 }, renderer);
@@ -274,7 +296,7 @@ export async function buildCar(car, renderer, brakeSpec) {
     const inset = b.glbWheels ? 0.0 : Math.max(-0.05, (front ? W.wf : W.wr) / 2 - 0.15);
     br.root.position.set(sx * (x + inset), R, z);
     root.add(br.root);
-    wheels.push({ spin, brake: br, front, sx, glb: !!b.glbWheels });
+    wheels.push({ spin, brake: br, front, sx, glb: !!b.glbWheels, steerObj, steerBase, brBase: br.root.rotation.y });
   }
   // soft contact shadow under the car
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.85 }));
@@ -283,6 +305,8 @@ export async function buildCar(car, renderer, brakeSpec) {
     root, wheels, car,
     tail: b.g.userData.tail || [],
     setBrakeLight(bk) { for (const m of this.tail) m.emissiveIntensity = 0.6 + bk * 6; },
+    steer(a) { for (const w of wheels) if (w.front) { w.steerObj.rotation.y = w.steerBase + a; w.brake.root.rotation.y = w.brBase + a; } },
+    body: b.g,
     spinWheels(da) { for (const w of wheels) { if (w.glb) w.spin.rotation.x -= da; else w.spin.rotation.x += w.sx < 0 ? da : -da; w.brake.spin.rotation.z += w.sx < 0 ? da : -da; } },
     dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   };
