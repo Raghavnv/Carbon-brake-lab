@@ -19,19 +19,19 @@ const S = {
   matA: 'cc', matB: 'ccm', side: false, cmp: { D: 278, t: 32, air: 1 }, geo: { D: 278, t: 32, vent: 3 }, env: { amb: 28, alt: 162, air: 1, bias: 0.58, wet: false },
   P: { v0: ms(200), I: 1 }, ts: 1, playing: false, thermal: false, cam: 'chase', replay: null
 };
-let sim = null, stage = null, tele = null, lastEv = null, lastRail = 0, spinAng = 0, gTrail = [], teleT = -1;
+let REC = [], sim = null, stage = null, tele = null, lastEv = null, lastRail = 0, spinAng = 0, gTrail = [], teleT = -1;
 
 /* ================================================================== routing */
 const VIEWS = ['simulator', 'lab', 'data', 'learn', 'materials', 'course'];
 const loaded = {};
 function route() {
-  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'simulator';
+  const hv = location.hash.slice(1).split('?')[0], v = VIEWS.includes(hv) ? hv : 'simulator';
   for (const id of VIEWS) { const el = $('view-' + id); const on = id === v; if (on && el.hidden) { el.hidden = false; el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); } else if (!on) el.hidden = true; }
   document.querySelectorAll('.nav a').forEach(a => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (v === 'lab' && !loaded.lab) loaded.lab = import('./datalab.js').then(m => m.initLab(app)).catch(err => console.error(err));
   if (['data', 'learn', 'materials'].includes(v)) { loaded.pages ||= import('./pages.js'); loaded.pages.then(m => m.initPage(v, app)).catch(err => console.error(err)); }
   if (v === 'simulator') requestAnimationFrame(() => { tele && tele.draw(sim ? sim.t : 0); stage && stage.resize(); });
-  window.scrollTo(0, 0);
+  if (route.done) window.scrollTo(0, 0); route.done = true;
 }
 addEventListener('hashchange', route);
 
@@ -146,11 +146,11 @@ function rebuild() {
   else { o.program = buildProgram(S.run, car, S.P); }
   sim = new Sim(o);
   if (o.program?.startV) sim.v = o.program.startV;
-  tele.clear(); teleT = -1; gTrail = []; lastEv = null;
+  tele.clear(); REC = []; teleT = -1; gTrail = []; lastEv = null;
   updateStatic();
   stage && stage.setRun(sim, o.track || null, S.replay ? 'replay' : S.mode);
   stage && stage.setBrake(...brakeSpecs());
-  renderRail(true); renderStrip(); renderCorners(true); renderLog(true);
+  renderRail(true); renderStrip(); renderCorners(true); renderLog(true); renderReport();
   tele.legend($('teleLegend'));
 }
 function updateStatic() {
@@ -171,10 +171,23 @@ function setPlaying(p) {
   b.innerHTML = p ? '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="3" height="10" fill="currentColor"/><rect x="9.5" y="3" width="3" height="10" fill="currentColor"/></svg>Pause' : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Run twin';
   $('liveChip').classList.toggle('on', p); $('liveTxt').textContent = p ? 'Twin live' : 'Twin paused';
 }
-$('play').addEventListener('click', () => setPlaying(!S.playing));
+$('play').addEventListener('click', () => { setPlaying(!S.playing); if (!S.playing) renderReport(); });
 $('reset').addEventListener('click', () => { rebuild(); });
 $('thermal').addEventListener('click', e => { S.thermal = !S.thermal; e.currentTarget.setAttribute('aria-pressed', S.thermal); stage && stage.setThermal(S.thermal); renderRail(true); });
-addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; if (location.hash && location.hash !== '#simulator') return; if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); } if (e.key === 'i') $('thermal').click(); if (e.key === 'r') rebuild(); });
+addEventListener('keydown', e => {
+  if (e.target.closest?.('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '?') { toggleHelp(); return; }
+  if (e.key === 'Escape' && !$('help').hidden) { toggleHelp(false); return; }
+  if (location.hash && !location.hash.startsWith('#simulator')) return;
+  const k = e.key.toLowerCase();
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); }
+  else if (k === 'i') $('thermal').click(); else if (k === 'r') rebuild(); else if (k === 'c') setSide(!S.side); else if (k === 's') openDrawer('car');
+  else if (k >= '1' && k <= '6') document.querySelectorAll('#cams button')[+k - 1]?.click();
+  else if (k === '[' || k === ']') { const bs = [...document.querySelectorAll('#tscale button')], i = bs.findIndex(b => b.getAttribute('aria-pressed') === 'true'); bs[clamp(i + (k === ']' ? 1 : -1), 0, bs.length - 1)].click(); }
+});
+function toggleHelp(on = $('help').hidden) { $('help').hidden = !on; if (on) $('helpClose').focus(); }
+$('helpBtn').addEventListener('click', () => toggleHelp(true)); $('helpClose').addEventListener('click', () => toggleHelp(false));
+$('help').addEventListener('click', e => { if (e.target.id === 'help') toggleHelp(false); });
 
 /* ================================================================== telemetry */
 tele = new Telemetry($('teleCv'), [
@@ -400,6 +413,11 @@ function renderAnno(now) {
 }
 
 /* ================================================================== toasts for new events */
+function note(text, cls = 'ok') {
+  let box = $('notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.className = 'notes'; box.setAttribute('aria-live', 'polite'); document.body.append(box); }
+  const el = document.createElement('div'); el.className = 'note ' + cls; el.textContent = text; box.append(el);
+  requestAnimationFrame(() => el.classList.add('in')); setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 400); }, 4200);
+}
 function toast(e) {
   const box = $('toasts'), el = document.createElement('div'); el.className = 'toast ' + e.cls; el.textContent = e.text; box.prepend(el);
   while (box.children.length > 2) box.lastChild.remove();
@@ -519,6 +537,88 @@ function renderHUD() {
   $('topClock').textContent = fmtClock(sim.t);
 }
 
+/* ================================================================== run report & exports */
+function runStats(d, key) {
+  const m = d.m, rows = REC.filter(r => r.t > 1), braking = rows.filter(r => r.b > 5), dt = 0.1;
+  const mus = braking.map(r => key === 'B' ? r.muB : r.mu).filter(Number.isFinite), fades = rows.filter(r => (key === 'B' ? r.TB : r.Ts) > m.optHi).map(r => key === 'B' ? r.fadeB : r.fade).filter(Number.isFinite), coldF = braking.filter(r => (key === 'B' ? r.TB : r.Ts) < m.optLo).map(r => key === 'B' ? r.fadeB : r.fade).filter(Number.isFinite);
+  const ts = rows.map(r => key === 'B' ? r.TB : r.Ts);
+  return { peak: d.peak, fluidPeak: Math.max(d.Tfluid, ...rows.map(r => r.Tfl)), padPeak: Math.max(d.Tpad, ...rows.map(r => r.Tpad)),
+    overHot: ts.filter(T => T > m.optHi).length * dt, overLim: ts.filter(T => T > m.tMax).length * dt, cold: braking.length ? braking.filter(r => (key === 'B' ? r.TB : r.Ts) < m.optLo).length / braking.length : 0,
+    muMin: mus.length ? Math.min(...mus) : d.mu, muAvg: mus.length ? mus.reduce((a, b) => a + b, 0) / mus.length : d.mu, fadeMin: fades.length ? Math.min(...fades) : 1, coldMin: coldF.length ? Math.min(...coldF) : 1,
+    brakeTime: braking.length * dt, wear: d.padWear, ox: d.ox, boil: d.fluid.dry };
+}
+function verdictOf(st, d) {
+  const m = d.m, F = [], R = [];
+  let lvl = 0; const bump = l => { lvl = Math.max(lvl, l); };
+  if (st.overLim > 0) { bump(2); F.push(['crit', `The disc went past its ${m.tMax} °C limit for ${fmtN(st.overLim, 1)} s (peak ${fmtN(st.peak)} °C). That damages the material.`]); }
+  else if (st.overHot > 2) { bump(1); F.push(['warn', `The disc ran above its best range (over ${m.optHi} °C) for ${fmtN(st.overHot, 1)} s, peaking at ${fmtN(st.peak)} °C.`]); }
+  else F.push(['ok', `Peak disc temperature ${fmtN(st.peak)} °C, inside the ${m.tMax} °C limit.`]);
+  if (st.coldMin < 0.85 && st.brakeTime > 1) F.push(['cool', `When cold, this disc only gave ${fmtN(st.coldMin * 100)}% of its normal grip (cold bite, not fade). It recovers once it warms past ${m.optLo} °C.`]);
+  if (st.cold > 0.4 && st.brakeTime > 3) { bump(1); F.push(['cool', `${fmtN(st.cold * 100)}% of the braking happened below ${m.optLo} °C, where this disc grips less.`]); R.push('The disc is running cold: close the cooling ducts a little, or try a disc that works at lower temperatures (cast iron or carbon ceramic for road use).'); }
+  if (st.fluidPeak > st.boil - 20) { bump(2); F.push(['crit', `Brake fluid reached ${fmtN(st.fluidPeak)} °C, close to its ${st.boil} °C boiling point. A soft pedal is likely.`]); R.push('Fit higher-boiling racing fluid and direct cooling air at the calipers.'); }
+  else if (st.fluidPeak > st.boil - 70) { bump(1); F.push(['warn', `Brake fluid peaked at ${fmtN(st.fluidPeak)} °C, ${fmtN(st.boil - st.fluidPeak)} °C below boiling.`]); }
+  else F.push(['ok', `Brake fluid peaked at ${fmtN(st.fluidPeak)} °C, well below its ${st.boil} °C boiling point.`]);
+  if (st.fadeMin < 0.8) { bump(2); F.push(['crit', `Friction fell to ${fmtN(st.fadeMin * 100)}% of normal while hot: the driver would feel real fade.`]); }
+  else if (st.fadeMin < 0.93) { bump(1); F.push(['warn', `Friction dropped to ${fmtN(st.fadeMin * 100)}% of normal at its worst.`]); }
+  if (st.brakeTime > 1) F.push(['ok', `Average friction while braking μ ${st.muAvg.toFixed(2)}, lowest ${st.muMin.toFixed(2)}.`]);
+  if (sim.overshoot) { bump(2); F.push(['crit', `${sim.overshoot} braking zone${sim.overshoot > 1 ? 's were' : ' was'} missed: the brakes could not slow the car in time.`]); }
+  if (sim.lapTimes.length) F.push(['ok', `${sim.lapTimes.length} lap${sim.lapTimes.length > 1 ? 's' : ''}, best ${fmtLap(Math.min(...sim.lapTimes))}.`]);
+  if (st.overLim > 0 || st.overHot > 2) R.push(`Give the disc more capacity: a larger diameter (now Ø${S.geo.D} mm) or thicker disc stores more heat, and wider ducts remove it faster.`);
+  if ((st.overLim > 0 || st.fadeMin < 0.85) && m.key === 'iron') R.push('Cast iron is out of its depth here. Carbon ceramic tolerates far higher temperatures with less fade.');
+  if (st.fadeMin < 0.9) R.push('Use a pad compound rated for higher temperatures, or move brake bias slightly rearward to share the heat.');
+  if (!R.length) R.push(lvl === 0 && st.brakeTime > 3 ? 'This setup has margin. Try a smaller, lighter disc to save unsprung mass, then re-run to check it still copes.' : 'Run longer or pick a harder circuit or test to see where this brake reaches its limit.');
+  if (S.side && sim.B) R.push('Compare mode is on: read the head-to-head table above to see whether disc B would fix these points.');
+  return { lvl: st.brakeTime < 1 ? -1 : lvl, F, R };
+}
+function renderReport() {
+  if (!sim) return;
+  const A = sim.A, st = runStats(A, 'A'), v = verdictOf(st, A), L = [['–', 'Waiting for braking', 'idle'], ['Pass', 'These brakes cope comfortably', 'ok'], ['Marginal', 'These brakes cope, but with little margin', 'warn'], ['Fail', 'These brakes are being pushed past safe limits', 'crit']][v.lvl + 1];
+  $('repBadge').textContent = L[0]; $('repVerdict').className = 'rep-verdict ' + L[2];
+  $('repTitle').textContent = v.lvl < 0 ? 'Run the twin to get a verdict' : L[1];
+  $('repSub').textContent = v.lvl < 0 ? 'Press Run twin. The report fills in once the brakes have done some work.' : `${MATS[S.matA].short} disc, Ø${S.geo.D} × ${S.geo.t} mm, on the ${S.car.name}. ${sim.done ? 'Final result.' : `Live, after ${fmtClock(sim.t)} of running.`}`;
+  const kp = [['Peak disc', fmtN(st.peak), '°C', `limit ${A.m.tMax}`], ['Fluid peak', fmtN(st.fluidPeak), '°C', `boils ${st.boil}`], ['Lowest grip', st.muMin.toFixed(2), 'μ', `avg ${st.muAvg.toFixed(2)}`], ['Hot fade', fmtN((1 - st.fadeMin) * 100), '%', 'grip lost when hot'], ['Time braking', fmtN(st.brakeTime, 1), 's', `of ${fmtN(sim.t, 0)} s`], ['Pad wear', fmtN(st.wear, 3), 'mm', 'this run']];
+  $('repKpis').innerHTML = kp.map(k => `<div><span>${k[0]}</span><b>${k[1]}<small>${k[2]}</small></b><em>${k[3]}</em></div>`).join('');
+  $('repFind').innerHTML = v.lvl < 0 ? '<li class="idle">Nothing yet.</li>' : v.F.map(f => `<li class="${f[0]}">${f[1]}</li>`).join('');
+  $('repRec').innerHTML = v.lvl < 0 ? '<li class="idle">Suggestions appear once the brakes have been used.</li>' : v.R.map(r => `<li>${r}</li>`).join('');
+  renderReport.last = { st, v };
+}
+function download(name, data, type) { const a = document.createElement('a'); a.href = typeof data === 'string' && data.startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); }
+const fileBase = () => `brake-lab_${S.car.id}_${S.run}_${S.matA}`.replace(/[^\w-]+/g, '-');
+$('dlCsv').addEventListener('click', () => {
+  if (!REC.length) return note('Run the twin first: there is no telemetry yet.', 'warn');
+  const cols = [['t', 'time_s'], ['v', 'speed_kmh'], ['b', 'brake_pct'], ['thr', 'throttle_pct'], ['Ts', 'disc_face_C'], ['Tc', 'disc_core_C'], ['Tpad', 'pad_C'], ['Tfl', 'fluid_C'], ['mu', 'mu'], ['q', 'heat_in_kW'], ['fade', 'fade_factor'], ['TB', 'cmp_disc_face_C'], ['muB', 'cmp_mu']];
+  const use = cols.filter(([k]) => REC.some(r => Number.isFinite(r[k])));
+  const csv = '# Carbon Brake Lab synthetic model output (syn). ' + `${S.car.name} / ${S.run} / ${MATS[S.matA].short}\n` + use.map(c => c[1]).join(',') + '\n' + REC.map(r => use.map(([k]) => Number.isFinite(r[k]) ? +r[k].toFixed(k === 'mu' || k === 'muB' || k === 'fade' || k === 'fadeB' ? 3 : 1) : '').join(',')).join('\n');
+  download(fileBase() + '.csv', csv, 'text/csv'); note(`Saved ${REC.length.toLocaleString()} rows of telemetry.`, 'ok');
+});
+$('dlJson').addEventListener('click', () => {
+  renderReport(); const { st, v } = renderReport.last;
+  const out = { tool: 'Carbon Brake Lab', note: 'Model output (synthetic). Not measured data.', created: new Date().toISOString(), link: shareURL(),
+    setup: { car: S.car.name, run: S.run, mode: S.mode, disc: { material: MATS[S.matA].short, ...S.geo }, env: S.env, compare: S.side && sim.B ? { material: MATS[S.matB].short, ...S.cmp } : null },
+    simTime_s: +sim.t.toFixed(1), verdict: ['none', 'pass', 'marginal', 'fail'][v.lvl + 1], stats: st, findings: v.F.map(f => ({ level: f[0], text: f[1] })), recommendations: v.R, lapTimes_s: sim.lapTimes, events: sim.events };
+  download(fileBase() + '_report.json', JSON.stringify(out, null, 2), 'application/json');
+});
+$('dlPng').addEventListener('click', () => { if (!stage?.snapshot) return note('The 3D view is still loading.', 'warn'); download(fileBase() + '.png', stage.snapshot()); });
+$('printRep').addEventListener('click', () => { renderReport(); document.body.classList.add('print-report'); print(); setTimeout(() => document.body.classList.remove('print-report'), 500); });
+function shareURL() {
+  const q = new URLSearchParams({ car: S.car.id, mode: S.mode, run: S.run, a: S.matA, D: S.geo.D, t: S.geo.t });
+  if (S.side && S.matB) { q.set('b', S.matB); q.set('bD', S.cmp.D); q.set('bt', S.cmp.t); q.set('bair', S.cmp.air); }
+  return `${location.origin}${location.pathname}#simulator?${q}`;
+}
+$('shareBtn').addEventListener('click', async () => { const u = shareURL(); try { await navigator.clipboard.writeText(u); note('Link copied. Anyone opening it gets this exact setup.', 'ok'); } catch { prompt('Copy this link:', u); } });
+function applyShared() {
+  const qs = location.hash.split('?')[1]; if (!qs) return false;
+  const q = new URLSearchParams(qs), car = q.get('car'); if (!car || !CARS.some(c => c.id === car)) return false;
+  selectCar(car, true);
+  const mode = q.get('mode') === 'test' ? 'test' : 'track', run = q.get('run');
+  if (run && (mode === 'track' ? TRACKS.some(t => t.id === run) : TESTS[run])) { S.mode = mode; setSegMode(mode); S.tests[mode] = run; S.run = run; renderRunList(); }
+  if (MATS[q.get('a')]) { S.matA = q.get('a'); $('matA').value = S.matA; }
+  const n = (k, lo, hi) => { const x = +q.get(k); return Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
+  if (n('D', 200, 460)) { S.geo.D = n('D', 200, 460); SL.D.set(S.geo.D); } if (n('t', 16, 50)) { S.geo.t = n('t', 16, 50); SL.t.set(S.geo.t); }
+  if (MATS[q.get('b')]) { S.matB = q.get('b'); $('matB').value = S.matB; S.cmp = { D: n('bD', 200, 460) || S.geo.D, t: n('bt', 16, 50) || S.geo.t, air: n('bair', 0.2, 2.5) || 1 }; SL.cD.set(S.cmp.D); SL.ct.set(S.cmp.t); SL.cair.set(S.cmp.air * 100); setSide(true); }
+  selectRun(S.run); return true;
+}
+
 /* ================================================================== main loop */
 let last = performance.now(), acc = 0;
 function frame(now) {
@@ -528,8 +628,8 @@ function frame(now) {
   if (!sim) return;
   if (S.playing && !sim.done) {
     const h = S.ts > 4 ? 1 / 120 : 1 / 240; acc += dtR * S.ts; let n = 0;
-    while (acc >= h && n < 2400) { sim.step(h); acc -= h; n++; if (sim.t - teleT >= 0.1) { tele.push(sim.t, teleRow()); teleT = sim.t; } if (sim.done) break; }
-    if (sim.done) { setPlaying(false); sim.log(sim.t, 'ok', S.replay ? 'Replay finished.' : 'Run complete.'); }
+    while (acc >= h && n < 2400) { sim.step(h); acc -= h; n++; if (sim.t - teleT >= 0.1) { const r = teleRow(); tele.push(sim.t, r); if (REC.length < 60000) REC.push({ t: sim.t, ...r, fade: sim.A.fade, fadeB: sim.B ? sim.B.fade : NaN }); teleT = sim.t; } if (sim.done) break; }
+    if (sim.done) { setPlaying(false); sim.log(sim.t, 'ok', S.replay ? 'Replay finished.' : 'Run complete.'); renderReport(); note('Run complete. The report in section 05 is final.', 'ok'); }
   }
   const wheelR = S.car.cls === 'f1' || S.car.cls === 'proto' ? 0.36 : 0.34;
   const omega = sim.v / wheelR; spinAng += omega * dtR * (S.playing ? Math.min(S.ts, 1) : 0);
@@ -538,6 +638,7 @@ function frame(now) {
   renderHUD();
   renderAnno(now);
   if (now - lastRail > 90) { lastRail = now; renderRail(); renderLog(); if (tab === 'lap') { renderCorners(); renderStrip(); } if (tab === 'tele') tele.draw(sim.t); }
+  if (now - (frame.rep || 0) > 1000) { frame.rep = now; renderReport(); }
 }
 
 /* ================================================================== 3-D stage (separate module so the console still works without WebGL) */
@@ -577,7 +678,8 @@ window.brakeLab = app;
 
 /* ================================================================== boot */
 selectCar('f1-2025', true); renderRunList(); selectRun('monza'); setPlaying(false);
+try { if (applyShared()) note('Loaded a shared setup. Press Run twin to start.', 'ok'); } catch (err) { console.warn('Shared link ignored', err); }
 setTab("tele"); route(); requestAnimationFrame(frame);
 import('gsap').then(m => { gsap = m.gsap || m.default; window.gsap = gsap; intro(); }).catch(() => {});
-function intro() { if (reduced || !gsap) return; gsap.from('.page-lead, .runbar, .studio, .tiles > *, .trackview, .analysis', { opacity: 0, y: 14, duration: .7, stagger: .07, ease: 'power3.out', clearProps: 'all' }); }
+function intro() { if (reduced || !gsap) return; gsap.from('.page-lead, .runbar, .studio, .tiles > *, .trackview, .analysis, .report', { opacity: 0, y: 14, duration: .7, stagger: .07, ease: 'power3.out', clearProps: 'all' }); }
 load3D();

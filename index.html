@@ -30,6 +30,7 @@
     <span class="live" id="liveChip"><i></i><span id="liveTxt">Twin paused</span></span>
     <span>SIM <b id="topClock">0:00.0</b></span>
     <span>RT <b id="topRt">1.0×</b></span>
+    <button class="kbd-btn" type="button" id="helpBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   </div>
 </header>
 
@@ -184,6 +185,26 @@
     <div class="tabpanel" data-panel="log" hidden><p class="tab-note">Everything notable that has happened in this run, newest first: glowing, fade, fluid warnings, laps and stops.</p><ul class="log" id="log"></ul></div>
 
     <div class="tabpanel" data-panel="ref" hidden><p class="tab-note">Real-world facts and sources behind this circuit or test, so you can check the model against them.</p><div class="ref" id="refPanel"></div></div>
+  </div>
+
+  <header class="sec-intro">
+    <span class="sec-num">05</span>
+    <div><h2>Run report</h2><p>A verdict on how these brakes coped with this run, what to change, and downloads for your own records. It updates live and is final when the run ends.</p></div>
+  </header>
+  <div class="card report" id="report">
+    <div class="rep-verdict" id="repVerdict"><div class="rep-badge" id="repBadge">–</div><div><h3 id="repTitle">Run the twin to get a verdict</h3><p id="repSub">Press Run twin. The report fills in as the brakes work.</p></div></div>
+    <div class="rep-kpis" id="repKpis"></div>
+    <div class="rep-cols">
+      <div><h4>What happened</h4><ul class="rep-list" id="repFind"></ul></div>
+      <div><h4>What to try next</h4><ul class="rep-list rec" id="repRec"></ul></div>
+    </div>
+    <div class="rep-actions">
+      <button class="btn" type="button" id="dlCsv"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Telemetry (CSV)</button>
+      <button class="btn" type="button" id="dlJson"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Report (JSON)</button>
+      <button class="btn" type="button" id="dlPng"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8.2" r="2.4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Brake snapshot</button>
+      <button class="btn" type="button" id="printRep"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6V2h8v4M4 11H2.5V6h11v5H12M4 9h8v5H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Print / PDF</button>
+      <button class="btn primary" type="button" id="shareBtn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.8 2.8 0 0 1 4 4L11 8.5M9 11.5l-1.2 1.2a2.8 2.8 0 0 1-4-4L5 7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Copy link to this setup</button>
+    </div>
   </div>
 
   <!-- setup drawer -->
@@ -452,6 +473,19 @@
  </div>
 </section>
 </main>
+<div class="help" id="help" hidden role="dialog" aria-label="Keyboard shortcuts"><div class="help-card">
+  <div class="help-h"><h2>Keyboard shortcuts</h2><button class="btn icon ghost" type="button" id="helpClose" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+  <dl>
+    <div><dt><kbd>Space</kbd></dt><dd>Run or pause the twin</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>Restart the run</dd></div>
+    <div><dt><kbd>I</kbd></dt><dd>Infrared camera on or off</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>Compare two brakes side by side</dd></div>
+    <div><dt><kbd>S</kbd></dt><dd>Open the setup drawer</dd></div>
+    <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Track cameras: chase, side, low, wheel, top, free</dd></div>
+    <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Slower or faster time</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div>
+  </dl>
+</div></div>
 
 <footer><span>Carbon Brake Lab · ME232TB experiential learning project</span><span>Car figures approximate · no manufacturer affiliation</span><span>3D assets credited in README</span></footer>
 

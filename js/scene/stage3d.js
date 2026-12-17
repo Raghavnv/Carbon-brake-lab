@@ -322,6 +322,7 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
       return out;
     },
     brakeCanvas: () => pip,
+    snapshot() { compB.c.render(0); return pip.toDataURL('image/png'); },
     swap() {
       const a = main.parentElement, b = pip.parentElement, an = main.nextSibling;
       b.insertBefore(main, b.firstChild); a.insertBefore(pip, an);
