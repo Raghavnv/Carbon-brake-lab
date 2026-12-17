@@ -52,6 +52,7 @@
     </div>
     <div class="transport">
       <div class="seg" role="group" aria-label="Time scale" id="tscale"><button type="button" data-ts="0.25">¼×</button><button type="button" data-ts="1" aria-pressed="true">1×</button><button type="button" data-ts="4">4×</button><button type="button" data-ts="16">16×</button></div>
+      <button class="btn icon" id="layoutBtn" type="button" aria-pressed="false" title="Car and brake side by side (V)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.4"/></svg><span>Split view</span></button>
       <button class="btn icon" id="thermal" type="button" aria-pressed="false" title="Infrared camera (I)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span>IR</span></button>
       <button class="btn icon" id="reset" type="button" title="Restart (R)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2.5 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="btn primary play" id="play" type="button"></button>
@@ -63,7 +64,7 @@
     <div><h2>The brake, up close</h2><p>A live 3D model of the front-left brake. The labels show what each part is and its temperature right now. The bar on the right shows whether the disc is in its working range, and the caption at the bottom explains what is happening. Drag to look around.</p></div>
     <div class="sec-act"><button class="btn" id="sideBtn" type="button" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="5.5" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="3" width="5.5" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Compare two brakes</button></div>
   </header>
-  <div class="hero">
+  <div class="hero" id="mainHero">
     <!-- the brake: the main subject -->
     <div class="studio" id="studio">
       <div class="slot big-slot"><canvas id="brakeCv" aria-label="Live 3D close-up of the front-left brake. Drag to look around."></canvas></div>
@@ -107,11 +108,11 @@
     <div class="tile"><span>Brake fluid</span><b id="rFl">–</b><div class="mini"><i id="rFlBar"></i></div><p>Fluid that carries the pedal force. If it boils, the pedal goes soft, so it must stay well below its boiling point.</p></div>
   </div>
 
-  <header class="sec-intro">
+  <header class="sec-intro" id="trackSec">
     <span class="sec-num">03</span>
     <div><h2>The car on track</h2><p>The same run seen from outside. The car brakes, turns and accelerates exactly as the model predicts. The bars show pedal inputs, and the circle at the bottom right shows braking force in g. Use the buttons to change the camera.</p></div>
   </header>
-  <div class="hero hero-track">
+  <div class="hero hero-track" id="trackHero">
       <div class="trackview" id="trackview">
         <div class="slot small-slot"><canvas id="trackCv" aria-label="3D view of the car on track"></canvas></div>
         <div class="tv-top">
@@ -480,6 +481,7 @@
     <div><dt><kbd>R</kbd></dt><dd>Restart the run</dd></div>
     <div><dt><kbd>I</kbd></dt><dd>Infrared camera on or off</dd></div>
     <div><dt><kbd>C</kbd></dt><dd>Compare two brakes side by side</dd></div>
+    <div><dt><kbd>V</kbd></dt><dd>Car and brake side by side, or stacked</dd></div>
     <div><dt><kbd>S</kbd></dt><dd>Open the setup drawer</dd></div>
     <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Track cameras: chase, side, low, wheel, top, free</dd></div>
     <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Slower or faster time</dd></div>

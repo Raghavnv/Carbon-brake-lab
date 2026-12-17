@@ -638,3 +638,17 @@ kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; 
 }
 
 .sec-intro { align-items: flex-start; } .sec-intro .sec-act { align-self: center; }
+
+/* split view: car on track and brake close-up together */
+.hero.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); height: clamp(580px, calc(100vh - 140px), 880px); }
+.hero.split .trackview { height: 100%; }
+.hero.split .studio-head { max-width: 70%; } .hero.split .studio-head h1 { font-size: clamp(20px, 1.6vw, 26px); }
+.hero.split .story { left: 16px; right: 16px; width: auto; padding: 14px 18px; } .hero.split .story h2 { font-size: 19px; } .hero.split .story p { font-size: 13px; }
+.hero.split .glowkey { display: none; }
+.hero.split .vs { left: 12px; right: 12px; top: 12px; grid-template-columns: 1fr 1fr; gap: 10px; } .hero.split .vs-mid { display: none; }
+.hero.split .vs-card { padding: 12px 14px; } .hero.split .vs-card dl, .hero.split .vs-bar-l { display: none; } .hero.split .vs-big { font-size: 32px; } .hero.split .vs-card h3 { font-size: 18px; }
+.hero.split .cams button { padding: 0 9px; }
+#layoutBtn[aria-pressed=true] { border-color: rgba(255,122,26,.5); color: var(--heat-2); background-color: rgba(255,122,26,.08); }
+@media (max-width: 1099px) { .hero.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; height: auto; } .hero.split > * { height: 520px; } }
+.hero.split .thermo { width: 14px; right: 18px; } .hero.split .thermo > :not(.th-bar) { display: none; }
+.hero.split .toasts { top: 74px; bottom: auto; right: 44px; max-width: 240px; }

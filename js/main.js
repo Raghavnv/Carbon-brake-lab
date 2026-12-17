@@ -181,7 +181,7 @@ addEventListener('keydown', e => {
   if (location.hash && !location.hash.startsWith('#simulator')) return;
   const k = e.key.toLowerCase();
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); }
-  else if (k === 'i') $('thermal').click(); else if (k === 'r') rebuild(); else if (k === 'c') setSide(!S.side); else if (k === 's') openDrawer('car');
+  else if (k === 'i') $('thermal').click(); else if (k === 'r') rebuild(); else if (k === 'c') setSide(!S.side); else if (k === 's') openDrawer('car'); else if (k === 'v') $('layoutBtn').click();
   else if (k >= '1' && k <= '6') document.querySelectorAll('#cams button')[+k - 1]?.click();
   else if (k === '[' || k === ']') { const bs = [...document.querySelectorAll('#tscale button')], i = bs.findIndex(b => b.getAttribute('aria-pressed') === 'true'); bs[clamp(i + (k === ']' ? 1 : -1), 0, bs.length - 1)].click(); }
 });
@@ -650,6 +650,16 @@ function load3D() {
     const ld = $('loading'); if (gsap && !reduced) gsap.to(ld, { opacity: 0, duration: .6, onComplete: () => ld.hidden = true }); else ld.hidden = true;
   }).catch(err => { console.error(err); $('loadTxt').textContent = '3D view unavailable on this device. The twin still runs.'; $('loading').querySelector('i').hidden = true; });
 }
+function setSplit(on) {
+  if (on && $('studio').classList.contains('swapped')) $('swapBtn').click();
+  const hero = $('mainHero');
+  if (on) hero.prepend($('trackview')); else $('trackHero').append($('trackview'));
+  hero.classList.toggle('split', on); $('trackSec').hidden = $('trackHero').hidden = on; $('swapBtn').hidden = on;
+  $('layoutBtn').setAttribute('aria-pressed', on); try { localStorage.setItem('cbl.split', on ? '1' : '0'); } catch {}
+  requestAnimationFrame(() => stage && stage.resize());
+}
+$('layoutBtn').addEventListener('click', () => setSplit($('layoutBtn').getAttribute('aria-pressed') !== 'true'));
+{ let pref = null; try { pref = localStorage.getItem('cbl.split'); } catch {} setSplit(pref ? pref === '1' : innerWidth >= 1000); }
 $('swapBtn').addEventListener('click', () => { $('studio').classList.toggle('swapped'); $('trackview').classList.toggle('swapped'); stage && stage.swap(); });
 
 /* ================================================================== public API for the other modules */
