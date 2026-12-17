@@ -277,7 +277,7 @@ export class Sim {
     Object.assign(this, o); // car, env, matA, matB, geo, program|track|replay, calib
     const fluid = this.car.cls === 'road' || this.car.cls === 'suv' || this.car.cls === 'hatch' || this.car.cls === 'van' ? 'dot4' : 'race';
     this.A = new Disc(o.matA, o.geo, { fluid, calib: o.calib });
-    this.B = o.matB ? new Disc(o.matB, o.geo, { fluid, calib: o.calib }) : null;
+    this.B = o.matB ? new Disc(o.matB, o.geoB || o.geo, { fluid, calib: o.calib }) : null; // comparison disc: same car and braking, its own material/size
     this.R = new Disc(o.matA, { ...o.geo, D: o.geo.D * 0.92, t: o.geo.t * 0.85 }, { fluid, calib: o.calib });
     this.reset();
   }
@@ -326,7 +326,7 @@ export class Sim {
   applyHeat(Pfric, dt) {
     const bias = this.env.bias, env = this.env, rho = this.rho, v = this.v;
     const Pf = Pfric * bias / 2, Pr = Pfric * (1 - bias) / 2; this.Pfront = Pf;
-    this.A.step(Pf, v, env.amb, rho, env.air, dt); if (this.B) this.B.step(Pf, v, env.amb, rho, env.air, dt);
+    this.A.step(Pf, v, env.amb, rho, env.air, dt); if (this.B) this.B.step(Pf, v, env.amb, rho, env.airB ?? env.air, dt);
     this.R.step(Pr, v, env.amb, rho, env.air * 0.8, dt);
   }
   driveTrack(dt, drag, roll, Fg, Fgrip) {

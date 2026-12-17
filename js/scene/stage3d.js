@@ -204,20 +204,37 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
   const ctrlB = new OrbitControls(camB, pip); ctrlB.enableDamping = true; ctrlB.dampingFactor = 0.06; ctrlB.target.set(0, 0.0, 0); ctrlB.minDistance = 0.45; ctrlB.maxDistance = 2.4; ctrlB.enablePan = false; ctrlB.rotateSpeed = 0.6;
   // slow drift around the front of the brake while nobody is dragging it
   let idleT = 0, userB = false; ctrlB.addEventListener('start', () => { userB = true; }); ctrlB.addEventListener('end', () => { userB = false; idleT = 0; });
-  const sph = new THREE.Spherical().setFromVector3(camB.position.clone().sub(ctrlB.target)), theta0 = sph.theta, phi0 = sph.phi;
+  const sph = new THREE.Spherical().setFromVector3(camB.position.clone().sub(ctrlB.target)); let theta0 = sph.theta, phi0 = sph.phi;
   // heat halo behind the disc and a spark emitter at the pads
   const haloTex = canvasTex(256, 256, (x, w, h) => { const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xff5a10, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); halo.userData.keepIR = true;
-  const NS = 220, spPos = new Float32Array(NS * 3), spVel = new Float32Array(NS * 3), spLife = new Float32Array(NS), spCol = new Float32Array(NS * 3);
-  const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3)); spGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
-  const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ size: 0.006, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, map: haloTex })); sparks.frustumCulled = false; sB.add(sparks);
-  let spHead = 0, spAcc = 0;
+  function makeFx(parentScene) {
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xff5a10, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); halo.userData.keepIR = true;
+    const NS = 220, pos = new Float32Array(NS * 3), vel = new Float32Array(NS * 3), life = new Float32Array(NS), col = new Float32Array(NS * 3);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.006, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, map: haloTex })); pts.frustumCulled = false; parentScene.add(pts);
+    let head = 0, acc = 0;
+    return { halo, pts,
+      step(br, d, sim, o, dt) {
+        const g = clamp((d.Tmax - 500) / 600, 0, 1);
+        halo.material.opacity = thermal ? 0 : Math.pow(g, 1.4) * 0.85; halo.material.color.setHSL(0.03 + g * 0.07, 1, 0.5 + g * 0.1);
+        // hot pads under heavy braking shed glowing particles that fly off with the disc rotation
+        const rate = !thermal && o.playing && sim.b > 0.15 && d.Tmax > 600 ? clamp(d.qin / 1e6 * 220, 0, 380) : 0; acc += rate * dt * Math.min(o.ts, 1);
+        const pp = br.anchors.pad.getWorldPosition(new THREE.Vector3()), cen = br.root.getWorldPosition(new THREE.Vector3());
+        const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(br.root.getWorldQuaternion(new THREE.Quaternion()));
+        const tan = new THREE.Vector3().crossVectors(axis, pp.clone().sub(cen)).normalize().multiplyScalar(-1);
+        while (acc >= 1) { acc--; const i = head++ % NS; pos.set([pp.x, pp.y, pp.z], i * 3); const sp = 0.6 + Math.random() * 1.4; vel.set([tan.x * sp + (Math.random() - .5) * .4, tan.y * sp + (Math.random() - .3) * .4, tan.z * sp + Math.random() * .5], i * 3); life[i] = 0.35 + Math.random() * 0.5; }
+        const sdt = dt * Math.min(o.ts, 1);
+        for (let i = 0; i < NS; i++) { if (life[i] <= 0) { col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = 0; continue; } life[i] -= sdt; vel[i * 3 + 1] -= 3.5 * sdt; for (let k = 0; k < 3; k++) pos[i * 3 + k] += vel[i * 3 + k] * sdt; const f = clamp(life[i] / 0.6, 0, 1); col[i * 3] = 1.6 * f; col[i * 3 + 1] = 0.75 * f * f; col[i * 3 + 2] = 0.2 * f * f * f; }
+        geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+        return g;
+      } };
+  }
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 2, 1.2); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6 }); sB.add(key);
   const rim = new THREE.DirectionalLight(0x9fd4ff, 1.1); rim.position.set(-1.5, 0.6, -1.4); sB.add(rim);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.MeshStandardMaterial({ map: studioFloor(), roughness: 0.6, metalness: 0.2, transparent: true, depthWrite: false })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.29; floor.receiveShadow = true; floor.userData.irT = 22; sB.add(floor);
   const glowL = new THREE.PointLight(0xff6a1a, 0, 1.2, 1.6); sB.add(glowL);
   const compB = mkComposer(rB, sB, camB, { s: 0.6, r: 0.5, t: 0.92 });
-  let studio = null;
+  let studio = null, studioB = null, fxA = makeFx(sB), fxB = makeFx(sB), specB = null;
   loadHDR('studio', pmB).then(h => { if (h) { sB.environment = h.env; sB.environmentIntensity = 0.9; } });
 
   /* ============================================================ IR camera */
@@ -235,7 +252,7 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
   function resize() {
     for (const [r, c, cmp, cm] of [[rT, main, comp, cam], [rB, pip, compB, camB]]) {
       const w = c.clientWidth || 1, h = c.clientHeight || 1; r.setSize(w, h, false); cmp.c.setSize(w, h); cm.aspect = w / h;
-      if (cm === camB) { if (w > 700) cm.setViewOffset(w, h, -w * 0.07, -h * 0.02, w, h); else cm.clearViewOffset(); }
+      if (cm === camB) { if (w > 700 && !specB) cm.setViewOffset(w, h, -w * 0.07, -h * 0.02, w, h); else cm.clearViewOffset(); }
       cm.updateProjectionMatrix();
     }
   }
@@ -250,7 +267,8 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
       const o = await buildCar(car, rT, brakeSpec || { mat: car.mat, D: car.D, t: car.t });
       if (my !== pendingCar) { o.dispose(); return; }
       if (carObj) { scene.remove(carObj.root); carObj.dispose(); }
-      carObj = o; scene.add(o.root); for (const w of o.wheels) markKeep(w.brake.root);
+      carObj = o; scene.add(o.root);
+      { const sz = new THREE.Box3().setFromObject(o.root).getSize(new THREE.Vector3()); api._dim = { L: sz.z, W: sz.x, H: sz.y }; } for (const w of o.wheels) markKeep(w.brake.root);
       o.root.traverse(m => { if (m.isMesh && m.userData.irT == null) m.userData.irT = m.material?.color?.getHex?.() === 0x141414 ? 75 : 38; });
       if (thermal) applyIR(scene, true, 20);
       camInit = false;
@@ -265,17 +283,29 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
       scene.fog.color.set(night ? 0x0a0e18 : 0xb8c6d4); scene.fog.near = night ? 120 : 220; scene.fog.far = night ? 1400 : 2600;
       rT.toneMappingExposure = night ? 1.05 : 1; camInit = false;
     },
-    setBrake(spec) {
-      const key = `${spec.mat}|${spec.D}|${spec.t}`; if (brakeSpec && key === `${brakeSpec.mat}|${brakeSpec.D}|${brakeSpec.t}` && studio) return;
-      brakeSpec = spec;
-      if (studio) { sB.remove(studio.root); studio.root.traverse(o => o.geometry && o.geometry.dispose()); }
-      const caliper = spec.mat === 'ccm' ? 0xe3b51c : spec.mat === 'cc' ? 0x2b3036 : 0xb8322c;
-      studio = buildBrake({ D: spec.D, t: spec.t, mat: spec.mat, detail: 'high', caliper, calAngle: Math.PI * 0.62, pistons: spec.D >= 380 ? 6 : 4, logo: 'CBL', logoSub: spec.mat === 'cc' ? 'C/C RACING' : spec.mat === 'ccm' ? 'C/SiC' : 'MONOBLOCK' }, rB);
-      studio.root.rotation.y = -0.15; sB.add(studio.root); markKeep(studio.root);
-      const s = Math.min(1.5, 0.42 / (spec.D / 1000)); studio.root.scale.setScalar(s); floor.position.y = -0.24 * s - 0.05;
-      halo.position.set(0, 0, -0.03); halo.scale.setScalar(spec.D / 1000 * 2.2); studio.root.add(halo);
+    /* spec: the main brake. cmp: optional comparison brake shown beside it at true relative size */
+    setBrake(spec, cmp = null) {
+      const sig = o => o ? `${o.mat}|${o.D}|${o.t}` : '-';
+      if (studio && sig(spec) === sig(brakeSpec) && sig(cmp) === sig(specB)) return;
+      const carChanged = !brakeSpec || sig(spec) !== sig(brakeSpec);
+      brakeSpec = spec; specB = cmp;
+      for (const st of [studio, studioB]) if (st) { sB.remove(st.root); st.root.traverse(o => o.geometry && o.geometry.dispose()); }
+      const make = sp => { const caliper = sp.mat === 'ccm' ? 0xe3b51c : sp.mat === 'cc' ? 0x2b3036 : 0xb8322c;
+        const b = buildBrake({ D: sp.D, t: sp.t, mat: sp.mat, detail: 'high', caliper, calAngle: Math.PI * 0.62, pistons: sp.D >= 380 ? 6 : 4, logo: 'CBL', logoSub: sp.mat === 'cc' ? 'C/C RACING' : sp.mat === 'ccm' ? 'C/SiC' : 'MONOBLOCK' }, rB);
+        b.root.rotation.y = -0.15; sB.add(b.root); markKeep(b.root); return b; };
+      studio = make(spec); studioB = cmp ? make(cmp) : null;
+      // one scale for both so a bigger disc really looks bigger
+      const Dm = Math.max(spec.D, cmp ? cmp.D : 0), sc = Math.min(1.5, 0.42 / (Dm / 1000));
+      studio.root.scale.setScalar(sc); floor.position.y = -0.24 * sc * Dm / spec.D * (spec.D / Dm) - 0.05;
+      fxA.halo.position.set(0, 0, -0.03); fxA.halo.scale.setScalar(spec.D / 1000 * 2.2); studio.root.add(fxA.halo);
+      if (studioB) { studioB.root.scale.setScalar(sc); fxB.halo.position.set(0, 0, -0.03); fxB.halo.scale.setScalar(cmp.D / 1000 * 2.2); studioB.root.add(fxB.halo); }
+      const sep = cmp ? 0.33 : 0; studio.root.position.x = -sep; if (studioB) studioB.root.position.x = sep;
+      // camera: straight-on three-quarter view, pulled back to frame two brakes
+      camB.position.set(cmp ? 0.55 : 1.12, cmp ? 0.34 : 0.36, cmp ? 2.55 : 1.78); ctrlB.target.set(0, 0, 0); ctrlB.maxDistance = cmp ? 3.6 : 2.4;
+      const sp2 = new THREE.Spherical().setFromVector3(camB.position.clone()); theta0 = sp2.theta; phi0 = sp2.phi;
+      resize();
       if (thermal) applyIR(sB, true, 20);
-      if (carSpec) api.setCar(carSpec);
+      if (carSpec && carChanged) api.setCar(carSpec);
     },
     setCam(m) { camMode = m; ctrl.enabled = m === 'orbit'; camInit = false; },
     setThermal(on) {
@@ -285,9 +315,10 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
       comp.b.strength = on ? 0.25 : 0.45; scene.fog.color.set(on ? 0x06071a : night ? 0x0a0e18 : 0xb8c6d4);
     },
     /* screen positions (CSS px in the brake canvas) of the labelled parts of the studio brake */
-    anchors() {
-      if (!studio) return null; const w = pip.clientWidth, h = pip.clientHeight, out = {}, v = new THREE.Vector3();
-      for (const [k, a] of Object.entries(studio.anchors)) { a.getWorldPosition(v); v.project(camB); out[k] = { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, ok: v.z < 1 }; }
+    anchors(which = 'A') {
+      const st = which === 'B' ? studioB : studio;
+      if (!st) return null; const w = pip.clientWidth, h = pip.clientHeight, out = {}, v = new THREE.Vector3();
+      for (const [k, a] of Object.entries(st.anchors)) { a.getWorldPosition(v); v.project(camB); out[k] = { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, ok: v.z < 1 }; }
       return out;
     },
     brakeCanvas: () => pip,
@@ -321,12 +352,12 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
         const hs = api._hs, fwd = new THREE.Vector3(Math.cos(hs), 0, -Math.sin(hs)), left = new THREE.Vector3(-Math.sin(hs), 0, -Math.cos(hs)), cp = carObj.root.position;
         let pos, look; const k = camInit ? 1 - Math.exp(-dt * 6) : 1;
         switch (camMode) {
-          case 'side': pos = cp.clone().addScaledVector(left, 7.5).addScaledVector(fwd, 1.2).setY(1.3); look = cp.clone().setY(0.6); break;
+          case 'side': pos = cp.clone().addScaledVector(left, Math.max(7.5, (api._dim?.L || 5) * 1.45)).addScaledVector(fwd, 1.2).setY(1.3); look = cp.clone().setY(0.6); break;
           case 'low': pos = cp.clone().addScaledVector(fwd, 7).addScaledVector(left, 3.2).setY(0.45); look = cp.clone().setY(0.55); break;
-          case 'wheel': { const wpos = carObj.wheels[0].brake.root.getWorldPosition(new THREE.Vector3()); pos = wpos.clone().addScaledVector(left, 1.35).addScaledVector(fwd, -0.35).setY(0.55); look = wpos; break; }
+          case 'wheel': { const wpos = carObj.wheels[0].brake.root.getWorldPosition(new THREE.Vector3()); pos = wpos.clone().addScaledVector(left, 1.35 + Math.max(0, (api._dim?.W || 2) - 2) * 0.5).addScaledVector(fwd, -0.35).setY(0.55); look = wpos; break; }
           case 'top': pos = cp.clone().addScaledVector(fwd, -6).setY(26); look = cp.clone().addScaledVector(fwd, 8); break;
           case 'orbit': ctrl.target.lerp(cp.clone().setY(0.6), camInit ? 0.3 : 1); if (!camInit) { cam.position.copy(cp).add(new THREE.Vector3(5, 2.5, 5)); camInit = true; } { const delta = cp.clone().sub(api._lastCp || cp); cam.position.add(delta); api._lastCp = cp.clone(); } ctrl.update(); break;
-          default: { const big = carSpec && !['f1', 'proto'].includes(carSpec.body); pos = cp.clone().addScaledVector(fwd, big ? -6.6 : -5.6).setY(big ? 2.2 : 1.75); look = cp.clone().addScaledVector(fwd, 3.5).setY(0.75); }
+          default: { const D = api._dim || { L: 5, W: 2, H: 1.2 }; pos = cp.clone().addScaledVector(fwd, -(D.L / 2 + 2.4 + D.H * 1.1)).setY(D.H * 1.2 + 0.55); look = cp.clone().addScaledVector(fwd, 3.5).setY(D.H * 0.55 + 0.1); }
         }
         if (camMode !== 'orbit') {
           // smooth the camera offset relative to the car (not its world position), so it never trails behind at speed
@@ -341,23 +372,14 @@ export async function createStage({ main, pip, pipBox, stageEl, onStatus }) {
         follow.position.copy(cp).add(new THREE.Vector3(0, 26, 0)); follow.target.position.copy(cp);
       }
       comp.c.render(dt);
-      // brake studio
+      // brake studio: the main brake, and the comparison brake beside it when one is chosen
       if (studio) {
-        const spin = o.omega * dt * Math.min(o.ts, 1) * (o.playing ? 1 : 0);
-        studio.spin.rotation.z -= spin > 0.45 ? 0.45 + Math.random() * 0.35 : spin;
-        studio.update(d, o.omega, thermal);
-        const g = clamp((d.Tmax - 500) / 600, 0, 1); glowL.intensity = thermal ? 0 : g * g * 6; glowL.position.set(0.15, 0.05, 0.25);
-        halo.material.opacity = thermal ? 0 : Math.pow(g, 1.4) * 0.85; halo.material.color.setHSL(0.03 + g * 0.07, 1, 0.5 + g * 0.1);
-        // sparks: hot pads under heavy braking shed glowing particles that fly off with the disc rotation
-        const pw = d.qin / 1e6, rate = !thermal && o.playing && sim.b > 0.15 && d.Tmax > 600 ? clamp(pw * 220, 0, 380) : 0;
-        spAcc += rate * dt * Math.min(o.ts, 1);
-        const pp = studio.anchors.pad.getWorldPosition(new THREE.Vector3()), cen = studio.root.getWorldPosition(new THREE.Vector3());
-        const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(studio.root.getWorldQuaternion(new THREE.Quaternion()));
-        const tan = new THREE.Vector3().crossVectors(axis, pp.clone().sub(cen)).normalize().multiplyScalar(-1);
-        while (spAcc >= 1) { spAcc--; const i = spHead++ % NS; spPos.set([pp.x, pp.y, pp.z], i * 3); const sp = 0.6 + Math.random() * 1.4; spVel.set([tan.x * sp + (Math.random() - .5) * .4, tan.y * sp + (Math.random() - .3) * .4, tan.z * sp + Math.random() * .5], i * 3); spLife[i] = 0.35 + Math.random() * 0.5; }
-        const sdt = dt * Math.min(o.ts, 1);
-        for (let i = 0; i < NS; i++) { if (spLife[i] <= 0) { spCol[i * 3] = spCol[i * 3 + 1] = spCol[i * 3 + 2] = 0; continue; } spLife[i] -= sdt; spVel[i * 3 + 1] -= 3.5 * sdt; for (let k = 0; k < 3; k++) spPos[i * 3 + k] += spVel[i * 3 + k] * sdt; const f = clamp(spLife[i] / 0.6, 0, 1); spCol[i * 3] = 1.6 * f; spCol[i * 3 + 1] = 0.75 * f * f; spCol[i * 3 + 2] = 0.2 * f * f * f; }
-        spGeo.attributes.position.needsUpdate = true; spGeo.attributes.color.needsUpdate = true;
+        const spin = o.omega * dt * Math.min(o.ts, 1) * (o.playing ? 1 : 0), sp = spin > 0.45 ? 0.45 + Math.random() * 0.35 : spin;
+        studio.spin.rotation.z -= sp; studio.update(d, o.omega, thermal);
+        const g = fxA.step(studio, d, sim, o, dt); fxA.halo.visible = true;
+        let gB = 0;
+        if (studioB && sim.B) { studioB.spin.rotation.z -= sp; studioB.update(sim.B, o.omega, thermal); gB = fxB.step(studioB, sim.B, sim, o, dt); }
+        const gm = Math.max(g, gB); glowL.intensity = thermal ? 0 : gm * gm * 6; glowL.position.set(studioB && gB > g ? 0.33 : studioB ? -0.33 : 0.15, 0.05, 0.25);
         if (!userB) { idleT += dt; const sp2 = new THREE.Spherical().setFromVector3(camB.position.clone().sub(ctrlB.target)); const k2 = clamp(idleT / 3, 0, 1) * 0.02; sp2.theta += ((theta0 + Math.sin(performance.now() / 9000) * 0.42) - sp2.theta) * k2; sp2.phi += (phi0 - sp2.phi) * k2; camB.position.copy(ctrlB.target).add(new THREE.Vector3().setFromSpherical(sp2)); }
         ctrlB.update();
         compB.c.render(dt);

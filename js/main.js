@@ -16,7 +16,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* ================================================================== state */
 const S = {
   car: carById('f1-2025'), mode: 'track', run: 'monza', tests: { track: 'monza', test: 'fade' },
-  matA: 'cc', matB: 'ccm', geo: { D: 278, t: 32, vent: 3 }, env: { amb: 28, alt: 162, air: 1, bias: 0.58, wet: false },
+  matA: 'cc', matB: 'ccm', side: false, cmp: { D: 278, t: 32, air: 1 }, geo: { D: 278, t: 32, vent: 3 }, env: { amb: 28, alt: 162, air: 1, bias: 0.58, wet: false },
   P: { v0: ms(200), I: 1 }, ts: 1, playing: false, thermal: false, cam: 'chase', replay: null
 };
 let sim = null, stage = null, tele = null, lastEv = null, lastRail = 0, spinAng = 0, gTrail = [], teleT = -1;
@@ -56,7 +56,7 @@ function seg(sel, attr, fn) {
 /* vehicle select */
 const carSel = $('car');
 carSel.innerHTML = CAR_GROUPS.map(g => `<optgroup label="${g}">${CARS.filter(c => c.group === g).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
-for (const sel of [$('matA'), $('matB')]) sel.innerHTML = Object.values(MATS).map(m => `<option value="${m.key}">${m.short}</option>`).join('') + (sel.id === 'matB' ? '<option value="">None</option>' : '');
+for (const sel of [$('matA'), $('matB')]) sel.innerHTML = Object.values(MATS).map(m => `<option value="${m.key}">${m.short}</option>`).join('') + '';
 
 const SL = {};
 SL.D = slider($('sl-geo'), { key: 'D', label: 'Disc diameter', min: 260, max: 440, step: 2, value: 278, fmt: v => `${v} mm`, on: v => { S.geo.D = v; }, commit: rebuild });
@@ -65,6 +65,9 @@ SL.air = slider($('sl-geo'), { key: 'air', label: 'Cooling duct opening', min: 3
 SL.bias = slider($('sl-geo'), { key: 'bias', label: 'Front brake bias', min: 50, max: 75, step: 0.5, value: 58, fmt: v => `${v.toFixed(1)}%`, on: v => { S.env.bias = v / 100; if (sim) sim.env.bias = v / 100; } });
 SL.amb = slider($('sl-env'), { key: 'amb', label: 'Air temperature', min: -10, max: 45, step: 1, value: 28, fmt: v => `${v} °C`, on: v => { S.env.amb = v; if (sim) sim.env.amb = v; } });
 SL.alt = slider($('sl-env'), { key: 'alt', label: 'Altitude', min: 0, max: 3000, step: 10, value: 162, fmt: v => `${fmtN(v)} m · ρ ${airDensity(v, S.env.amb).toFixed(2)}`, hint: 'Thin air cools less and gives less downforce, as in Mexico City.', on: v => { S.env.alt = v; if (sim) sim.env.alt = v; } });
+SL.cD = slider($('sl-cmp'), { key: 'cD', label: 'Compared disc diameter', min: 260, max: 440, step: 2, value: 278, fmt: v => `${v} mm`, on: v => { S.cmp.D = v; }, commit: rebuild });
+SL.ct = slider($('sl-cmp'), { key: 'ct', label: 'Compared disc thickness', min: 20, max: 46, step: 1, value: 32, fmt: v => `${v} mm`, on: v => { S.cmp.t = v; }, commit: rebuild });
+SL.cair = slider($('sl-cmp'), { key: 'cair', label: 'Compared cooling duct opening', min: 30, max: 200, step: 5, value: 100, fmt: v => `${v}%`, hint: 'Same as the main disc at first. Change one thing at a time to see its effect.', on: v => { S.cmp.air = v / 100; if (sim) sim.env.airB = v / 100; } });
 SL.v0 = slider($('sl-env'), { key: 'v0', label: 'Test start speed', min: 50, max: 360, step: 5, value: 200, fmt: v => `${v} km/h`, on: v => { S.P.v0 = ms(v); }, commit: rebuild });
 SL.I = slider($('sl-env'), { key: 'I', label: 'Pedal effort', min: 30, max: 100, step: 5, value: 100, fmt: v => `${v}%`, on: v => { S.P.I = v / 100; }, commit: rebuild });
 
@@ -99,12 +102,18 @@ function selectCar(id, keepRun) {
   S.geo = { D: c.D, t: c.t, vent: c.vent }; S.env.bias = c.bias;
   $('matA').value = S.matA; $('matB').value = S.matB;
   SL.D.set(c.D); SL.t.set(c.t); SL.bias.set(c.bias * 100);
+  S.cmp = { D: c.D, t: c.t, air: 1 }; SL.cD.set(c.D); SL.ct.set(c.t); SL.cair.set(100);
   SL.v0.set(Math.round(Math.min(200, c.top * 0.62) / 5) * 5); S.P.v0 = ms(+$('sl_v0').value);
-  if (!keepRun && S.mode === 'track') {
-    // pick a circuit that suits the car when the current one is a poor match
-    const best = c.cls === 'f1' || c.cls === 'proto' && c.id !== 'hyper963' && c.id !== 'lmp2' ? null : c.id === 'hyper963' || c.id === 'lmp2' ? 'lemans' : c.cls === 'gt3' ? 'spa' : c.cls === 'road' ? 'nordschleife' : null;
-    if (c.cls === 'suv' || c.cls === 'hatch' || c.cls === 'van') { S.mode = 'test'; setSegMode('test'); S.run = c.cls === 'van' ? 'alpine' : 'ams10'; S.tests.test = S.run; renderRunList(); }
-    else if (best && trackById(S.run)?.ref?.startsWith('f1')) { S.run = best; S.tests.track = best; renderRunList(); }
+  if (!keepRun) {
+    // keep the run sensible for the new car: race cars belong on a circuit, heavy road vehicles on road tests
+    const race = ['f1', 'proto', 'gt3'].includes(c.cls) || c.body === 'stock';
+    const roadOnly = ['suv', 'hatch', 'van'].includes(c.cls);
+    const bestTrack = c.cls === 'f1' ? (S.mode === 'track' && trackById(S.run)?.ref?.startsWith('f1') ? S.run : 'monza') : c.id === 'hyper963' || c.id === 'lmp2' ? 'lemans' : c.cls === 'gt3' || c.body === 'stock' ? 'spa' : 'nordschleife';
+    if (roadOnly) { if (S.mode !== 'test' || !['ams10', 'alpine', 'city', 'cold', 'stop', 'fade', 'dyno', 'vmax'].includes(S.run)) { S.mode = 'test'; S.run = c.cls === 'van' ? 'alpine' : 'ams10'; } }
+    else if (race && S.mode === 'test' && ['ams10', 'alpine', 'city', 'cold', 'dyno'].includes(S.run)) { S.mode = 'track'; S.run = bestTrack; }
+    else if (S.mode === 'track' && c.cls !== 'f1' && trackById(S.run)?.ref?.startsWith('f1')) S.run = bestTrack;
+    S.tests[S.mode] = S.run; setSegMode(S.mode); renderRunList();
+    if (S.mode === 'track') { const t = trackById(S.run); S.env.amb = t.amb; S.env.alt = t.alt; SL.amb.set(t.amb); SL.alt.set(t.alt); }
   }
   stage && stage.setCar(c);
   rebuild();
@@ -120,10 +129,18 @@ function selectRun(id) {
 carSel.addEventListener('change', () => selectCar(carSel.value));
 $('matA').addEventListener('change', e => { S.matA = e.target.value; rebuild(); });
 $('matB').addEventListener('change', e => { S.matB = e.target.value || null; rebuild(); });
+function brakeSpecs() { return [{ mat: S.matA, D: S.geo.D, t: S.geo.t, car: S.car }, S.side && S.matB ? { mat: S.matB, D: S.cmp.D, t: S.cmp.t } : null]; }
+function setSide(on) {
+  S.side = on; if (on && !S.matB) S.matB = S.matA === 'iron' ? 'ccm' : 'iron';
+  $('sideBtn').setAttribute('aria-pressed', on); $('sideBtn').lastChild.textContent = on ? 'Show one brake' : 'Compare two brakes';
+  $('studio').classList.toggle('compare', on); $('vsCards').hidden = !on; $('h2h').hidden = !on;
+  stage && stage.setBrake(...brakeSpecs()); renderRail(true);
+}
+$('sideBtn').addEventListener('click', () => setSide(!S.side));
 
 /* ================================================================== simulation */
 function rebuild() {
-  const car = S.car, o = { car, env: { ...S.env }, matA: S.matA, matB: S.matB || null, geo: { ...S.geo } };
+  const car = S.car, o = { car, env: { ...S.env, airB: S.cmp.air }, matA: S.matA, matB: S.matB || null, geo: { ...S.geo }, geoB: { ...S.geo, D: S.cmp.D, t: S.cmp.t } };
   if (S.replay) { Object.assign(o, S.replay.setup); }
   else if (S.mode === 'track') { const tr = trackById(S.run); prepareTrack(tr, carById(tr.ref)); o.track = tr; o.prewarm = true; }
   else { o.program = buildProgram(S.run, car, S.P); }
@@ -132,7 +149,7 @@ function rebuild() {
   tele.clear(); teleT = -1; gTrail = []; lastEv = null;
   updateStatic();
   stage && stage.setRun(sim, o.track || null, S.replay ? 'replay' : S.mode);
-  stage && stage.setBrake({ mat: S.matA, D: S.geo.D, t: S.geo.t, car });
+  stage && stage.setBrake(...brakeSpecs());
   renderRail(true); renderStrip(); renderCorners(true); renderLog(true);
   tele.legend($('teleLegend'));
 }
@@ -143,7 +160,7 @@ function updateStatic() {
   $('ctxRun').textContent = name; $('ctxCar').textContent = car.name;
   buildThermo(); updateCtx();
   $('cmpRow').hidden = !sim.B;
-  if (sim.B) { $('cmpName').textContent = `${sim.B.m.short} disc, same size`; $('cmpSw').style.background = sim.B.m.look.base; }
+  if (sim.B) { $('cmpName').textContent = `${sim.B.m.short} disc, Ø${S.cmp.D} × ${S.cmp.t} mm`; $('cmpSw').style.background = sim.B.m.look.base; }
   $('hudRegenRow').hidden = !car.regen;
   $('lapTabName').textContent = S.mode === 'track' && !S.replay ? 'Lap & corners' : S.replay ? 'Session' : 'Stops';
   renderRef();
@@ -201,7 +218,62 @@ function renderRail(force) {
   $('rOut').textContent = `${fmtN(A.qout / 1000, 1)} kW leaving`; $('rOutT').textContent = `${fmtN(A.qout / 1000)} kW leaving by cooling`;
   $('chipsA').innerHTML = A.status().map(([t, c]) => `<span class="chip ${statusCls[c]}">${t}</span>`).join('');
   if (B) { const d = B.Ts - A.Ts; $('cmpV').innerHTML = `${fmtN(B.Ts)}°<small>${d >= 0 ? '+' : ''}${fmtN(d)}°</small>`; $('cmpSub').textContent = `μ ${B.mu.toFixed(2)} · ${B.status()[0][0].toLowerCase()} · ${fmtN(B.mass, 1)} kg`; }
-  renderStory(); renderThermo(); updateCtx();
+  $('vsCards').hidden = !(S.side && B);
+  if (S.side && B) { renderVs(); renderH2H(); compareStory(); } else renderStory();
+  renderThermo(); updateCtx();
+}
+
+/* ================================================================== side-by-side comparison */
+function zoneOf(d) { const m = d.m, T = d.Ts; return T > m.tMax ? ['Over limit', 'crit'] : T > m.optHi ? (d.fade < 0.85 ? ['Fading', 'crit'] : ['Hot', 'warn']) : T < m.optLo ? ['Cold', 'cool'] : ['In window', 'ok']; }
+function vsCard(d, tag, geo, air) {
+  const m = d.m, [zn, zc] = zoneOf(d), top = Math.ceil(m.tMax * 1.18 / 100) * 100, X = T => clamp(T / top * 100, 0, 100);
+  return `<div class="vs-tag">${tag}</div><h3>${esc(m.short)}</h3><div class="vs-sub">Ø${geo.D} × ${geo.t} mm · ${fmtN(d.mass, 1)} kg${air !== 1 ? ` · ducts ${fmtN(air * 100)}%` : ''}</div>
+    <div class="vs-big" style="color:${tColor(d.Ts)}">${fmtN(d.Ts)}<small>°C disc face</small></div>
+    <span class="chip ${zc}">${zn}</span>
+    <div class="vs-bar"><i style="left:0;width:${X(m.optLo)}%;background:rgba(54,195,239,.45)"></i><i style="left:${X(m.optLo)}%;width:${X(m.optHi) - X(m.optLo)}%;background:rgba(61,220,132,.45)"></i><i style="left:${X(m.optHi)}%;width:${X(m.tMax) - X(m.optHi)}%;background:rgba(242,193,78,.5)"></i><i style="left:${X(m.tMax)}%;right:0;background:rgba(255,90,90,.55)"></i><b style="left:${X(d.Ts)}%"></b><em style="left:${X(d.Tmax)}%"></em></div>
+    <div class="vs-bar-l"><span>0</span><span>works best ${m.optLo}–${m.optHi} °C</span><span>${fmtN(top)}</span></div>
+    <dl><div><dt>Pads</dt><dd>${fmtN(d.Tpad)} °C</dd></div><div><dt>Grip μ</dt><dd>${d.mu.toFixed(2)}</dd></div><div><dt>Fluid</dt><dd>${fmtN(d.Tfluid)} °C</dd></div><div><dt>Cooling</dt><dd>${fmtN(d.qout / 1000)} kW</dd></div></dl>`;
+}
+function renderVs() {
+  $('vsA').innerHTML = vsCard(sim.A, 'A · Main disc', S.geo, S.env.air);
+  $('vsB').innerHTML = vsCard(sim.B, 'B · Compared disc', S.cmp, S.cmp.air);
+}
+const H2H = [
+  { n: 'Disc face now', u: '°C', f: d => d.Ts, better: 'window', note: 'closer to its working window is better' },
+  { n: 'Hottest so far', u: '°C', f: d => d.peak, better: 'low', note: 'lower peak means more margin' },
+  { n: 'Friction μ', u: '', dp: 2, f: d => d.mu, better: 'high', note: 'more grip for the same pedal' },
+  { n: 'Pad temperature', u: '°C', f: d => d.Tpad, better: 'low' },
+  { n: 'Brake fluid', u: '°C', f: d => d.Tfluid, better: 'low', note: 'further from boiling is safer' },
+  { n: 'Heat being removed', u: 'kW', f: d => d.qout / 1000, better: 'high', note: 'faster cooling between stops' },
+  { n: 'Pad wear this run', u: 'mm', dp: 4, f: d => d.padWear, better: 'low' },
+  { n: 'Disc mass', u: 'kg', dp: 1, f: d => d.mass, better: 'low', note: 'unsprung, rotating weight' }
+];
+function renderH2H() {
+  const A = sim.A, B = sim.B, winDist = d => d.Ts < d.m.optLo ? d.m.optLo - d.Ts : d.Ts > d.m.optHi ? d.Ts - d.m.optHi : 0;
+  $('h2hRows').innerHTML = H2H.map(r => {
+    const a = r.f(A), b = r.f(B), mx = Math.max(Math.abs(a), Math.abs(b), 1e-9);
+    let w = 0; if (r.better === 'window') { const da = winDist(A), db = winDist(B); w = da < db - 5 ? -1 : db < da - 5 ? 1 : 0; } else { const rel = (b - a) / mx; if (Math.abs(rel) > 0.02) w = (r.better === 'high' ? rel > 0 : rel < 0) ? 1 : -1; }
+    const fa = fmtN(a, r.dp || 0), fb = fmtN(b, r.dp || 0);
+    return `<div class="h2h-row"><div class="h2h-n"><b>${r.n}</b>${r.note ? `<small>${r.note}</small>` : ''}</div>
+      <div class="h2h-v ${w < 0 ? 'win' : ''}">${fa}<small>${r.u}</small></div>
+      <div class="h2h-bars"><i class="a" style="width:${Math.abs(a) / mx * 50}%"></i><i class="b" style="width:${Math.abs(b) / mx * 50}%"></i></div>
+      <div class="h2h-v ${w > 0 ? 'win' : ''}">${fb}<small>${r.u}</small></div>
+      <div class="h2h-w">${w < 0 ? '<span class="pa">A ahead</span>' : w > 0 ? '<span class="pb">B ahead</span>' : '<span>even</span>'}</div></div>`;
+  }).join('');
+}
+function compareStory() {
+  const A = sim.A, B = sim.B, dT = B.Ts - A.Ts, dmu = (B.mu - A.mu) / Math.max(A.mu, 0.01) * 100, ph = sim.phase();
+  const [za] = zoneOf(A), [zb] = zoneOf(B);
+  const kEl = $('storyK'); kEl.textContent = ph; kEl.className = 'story-k ' + (ph === 'Braking' ? 'heat' : 'cool');
+  $('storyT').textContent = fmtClock(sim.t);
+  const h = Math.abs(dT) < 15 ? 'Both discs are running at about the same temperature' : `${dT < 0 ? 'B' : 'A'} (${(dT < 0 ? B : A).m.short.toLowerCase()}) is running ${fmtN(Math.abs(dT))} °C cooler`;
+  if ($('storyH').textContent !== h) $('storyH').textContent = h;
+  const why = [];
+  if (A.m.key !== B.m.key) why.push(`the materials store and shed heat differently (${A.m.short.toLowerCase()} vs ${B.m.short.toLowerCase()})`);
+  if (S.cmp.D !== S.geo.D || S.cmp.t !== S.geo.t) why.push(`disc B is ${S.cmp.D * S.cmp.t > S.geo.D * S.geo.t ? 'bigger, with more mass to soak up heat' : 'smaller, with less mass to soak up heat'}`);
+  if (S.cmp.air !== S.env.air) why.push(`B's ducts are ${S.cmp.air > S.env.air ? 'more' : 'less'} open`);
+  $('storyP').innerHTML = `Same car, same braking. A is <b>${za.toLowerCase()}</b> at ${fmtN(A.Ts)} °C; B is <b>${zb.toLowerCase()}</b> at ${fmtN(B.Ts)} °C. B grips <b>${Math.abs(dmu) < 2 ? 'about the same' : `${fmtN(Math.abs(dmu))}% ${dmu > 0 ? 'more' : 'less'}`}</b>${why.length ? `, because ${why.join(', and ')}` : ''}.`;
+  $('glowKey').hidden = true;
 }
 function narrative() {
   const A = sim.A, m = A.m, ph = sim.phase(), v = kmh(sim.v);
@@ -290,7 +362,7 @@ const annoEl = $('anno'), annoSvg = $('annoSvg'), annoState = {};
 for (const a of ANNO) { const el = document.createElement('div'); el.className = 'al'; el.innerHTML = '<span></span><b></b><em></em>'; annoEl.appendChild(el); annoState[a.k] = { el, x: null, y: null }; }
 let annoTick = 0;
 function renderAnno(now) {
-  const pts = stage?.anchors?.(); if (!pts || S.thermal || $('studio').classList.contains('swapped')) { annoEl.style.opacity = 0; return; }
+  const pts = stage?.anchors?.(); if (!pts || S.thermal || S.side || $('studio').classList.contains('swapped')) { annoEl.style.opacity = 0; return; }
   annoEl.style.opacity = 1;
   const W = annoEl.clientWidth, H = annoEl.clientHeight, c = pts.bell, A = sim.A, text = now - annoTick > 150; if (text) annoTick = now;
   const head = $('studio').querySelector('.studio-head').getBoundingClientRect(), box = annoEl.getBoundingClientRect();
@@ -473,7 +545,7 @@ function load3D() {
   $('loadTxt').textContent = 'Loading 3D engine';
   import('./scene/stage3d.js').then(async m => {
     stage = await m.createStage({ main: $('trackCv'), pip: $('brakeCv'), onStatus: t => $('loadTxt').textContent = t });
-    stage.setCar(S.car); stage.setRun(sim, sim.track || null, S.replay ? 'replay' : S.mode); stage.setBrake({ mat: S.matA, D: S.geo.D, t: S.geo.t, car: S.car }); stage.setCam(S.cam); stage.setThermal(S.thermal);
+    stage.setCar(S.car); stage.setRun(sim, sim.track || null, S.replay ? 'replay' : S.mode); stage.setBrake(...brakeSpecs()); stage.setCam(S.cam); stage.setThermal(S.thermal);
     const ld = $('loading'); if (gsap && !reduced) gsap.to(ld, { opacity: 0, duration: .6, onComplete: () => ld.hidden = true }); else ld.hidden = true;
   }).catch(err => { console.error(err); $('loadTxt').textContent = '3D view unavailable on this device. The twin still runs.'; $('loading').querySelector('i').hidden = true; });
 }
