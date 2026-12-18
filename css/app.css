@@ -652,3 +652,14 @@ kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; 
 @media (max-width: 1099px) { .hero.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; height: auto; } .hero.split > * { height: 520px; } }
 .hero.split .thermo { width: 14px; right: 18px; } .hero.split .thermo > :not(.th-bar) { display: none; }
 .hero.split .toasts { top: 74px; bottom: auto; right: 44px; max-width: 240px; }
+
+/* compare mode in split view: both brakes full width on top, the car beneath */
+.hero.split.cmp { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; }
+.hero.split.cmp > .studio { order: -1; height: clamp(600px, 78vh, 880px); }
+.hero.split.cmp > .trackview { height: clamp(440px, 58vh, 680px); }
+.hero.split.cmp .vs { left: 22px; right: 22px; top: 22px; grid-template-columns: minmax(0, 340px) 1fr minmax(0, 340px); gap: 16px; }
+.hero.split.cmp .vs-mid { display: block; } .hero.split.cmp .vs-card { padding: 18px 20px 20px; }
+.hero.split.cmp .vs-card dl { display: grid; } .hero.split.cmp .vs-bar-l { display: flex; }
+.hero.split.cmp .vs-big { font-size: 46px; } .hero.split.cmp .vs-card h3 { font-size: 24px; }
+.hero.split.cmp .story { left: 50%; right: auto; transform: translateX(-50%); width: min(720px, calc(100% - 44px)); }
+@media (max-width: 980px) { .hero.split.cmp .vs { grid-template-columns: 1fr 1fr; } .hero.split.cmp .vs-mid, .hero.split.cmp .vs-card dl { display: none; } .hero.split.cmp .vs-big { font-size: 34px; } }

@@ -133,7 +133,7 @@ function brakeSpecs() { return [{ mat: S.matA, D: S.geo.D, t: S.geo.t, car: S.ca
 function setSide(on) {
   S.side = on; if (on && !S.matB) S.matB = S.matA === 'iron' ? 'ccm' : 'iron';
   $('sideBtn').setAttribute('aria-pressed', on); $('sideBtn').lastChild.textContent = on ? 'Show one brake' : 'Compare two brakes';
-  $('studio').classList.toggle('compare', on); $('vsCards').hidden = !on; $('h2h').hidden = !on;
+  $('studio').classList.toggle('compare', on); $('mainHero').classList.toggle('cmp', on); requestAnimationFrame(() => stage && stage.resize()); $('vsCards').hidden = !on; $('h2h').hidden = !on;
   stage && stage.setBrake(...brakeSpecs()); renderRail(true);
 }
 $('sideBtn').addEventListener('click', () => setSide(!S.side));
